@@ -148,7 +148,10 @@ export function Play({ roundId }: { roundId: string }) {
             <span className="max-w-20 truncate">{club ? shortName(clubName(club)) : 'Club'}</span><ChevronDown className="size-3.5 text-white/50" />
           </button>
           <button type="button" disabled={!club} aria-label={pending ? `Save here · Tracking ${clubName(pending.club)} shot${trackedYards != null ? ` · ${trackedYards} yards` : ''}` : `Start shot · ${club ? clubName(club) : 'choose club'}`}
-            onClick={pending ? finishShot : start} className={cn('min-h-12 min-w-0 flex-1 rounded-xl px-3 text-sm font-semibold whitespace-nowrap disabled:opacity-40', pending ? 'bg-[#efb352] text-[#241c0f]' : 'bg-[#d9e8cd] text-[#213d2b]')}>
+            onClick={pending ? finishShot : start} className={cn('flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold whitespace-nowrap disabled:opacity-40', pending ? 'bg-[#efb352] text-[#241c0f]' : 'bg-[#d9e8cd] text-[#213d2b]')}>
+            {pending && <span aria-hidden="true" data-slot="recording-indicator" className="relative size-2.5 shrink-0 rounded-full bg-red-800">
+              <span className="absolute inset-0 rounded-full bg-red-800 motion-safe:animate-ping" />
+            </span>}
             {pending ? `Save here${trackedYards != null ? ` · ${trackedYards} yd` : ''}` : 'Track shot'}
           </button>
         </>}

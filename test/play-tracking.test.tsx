@@ -193,12 +193,17 @@ describe('explicit tracking on the course', () => {
     const bar = view.container.querySelector('[data-tracking-bar]')!;
     expect(within(bar as HTMLElement).getAllByRole('button')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /Save.*putts|Shot saved/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
+    const start = screen.getByRole('button', { name: /Start shot/ });
+    expect(start.querySelector('[data-slot="recording-indicator"]')).toBeNull();
+    fireEvent.click(start);
     advance(); fixAt(offset(f.fix!.pos, 0, 96 / 1.0936133)); view.rerender(<Play roundId={id} />);
     const save = screen.getByRole('button', { name: /Save here.*Tracking/ });
+    expect(save.querySelector('[data-slot="recording-indicator"]')?.getAttribute('aria-hidden')).toBe('true');
     expect(save.textContent).toBe('Save here · 96 yd');
     expect(save.querySelector('br')).toBeNull();
     expect(view.container.querySelector('[data-tracking-bar]')!.querySelectorAll('button')).toHaveLength(2);
+    fireEvent.click(save);
+    expect(screen.getByRole('button', { name: /Start shot/ }).querySelector('[data-slot="recording-indicator"]')).toBeNull();
   });
   it('opens a finished round directly in the same editable map and club/save row', async () => {
     const pos = hole.tees![current().teeId].pos;
