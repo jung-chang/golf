@@ -20,6 +20,14 @@ export function defaultBag(): Bag {
 
 export const shotYards = (s: Shot) => (s.pos && s.end ? distYd(s.pos, s.end) : null);
 
+export function shotLocationLabel(shot: Shot): string {
+  const yards = shotYards(shot);
+  if (yards != null) return `${Math.round(yards)} yd`;
+  if (shot.pos) return 'Finish missing';
+  if (shot.end) return 'Start missing';
+  return 'Start and finish missing';
+}
+
 // Longer than anyone hits it: a shot marked from somewhere else (testing at home, a stale fix).
 export const MAX_SHOT_YD = 400;
 

@@ -3,11 +3,11 @@ import { lazy, Suspense, useState } from 'react';
 import { Flag, Trash2 } from 'lucide-react';
 import { Empty, PageHeader } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { shotYards } from '@/lib/clubs';
+import { shotLocationLabel } from '@/lib/clubs';
 import { go } from '@/lib/nav';
 import { fmtToPar, holeScore, playedHoles, toPar, totalScore } from '@/lib/round';
 import { deleteRound, getState, saveRound, setActive, useStore } from '@/lib/store';
-import { commitHoleEdit } from '@/lib/tracking';
+import { commitHoleEdit, shotId } from '@/lib/tracking';
 import { cn } from '@/lib/utils';
 import type { Round } from '@/schemas/round';
 import { getCourse } from '@/lib/courses';
@@ -53,12 +53,12 @@ export function RoundDetail({ id }: { id: string }) {
   const r = useStore((s) => s.rounds[id]);
   const bag = useStore((s) => s.bag);
   const [confirming, setConfirming] = useState(false);
-  const [editingHole, setEditingHole] = useState<number | null>(null);
+  const [editor, setEditor] = useState<{ hole: number; shot?: string } | null>(null);
   if (!r) return <><PageHeader back={() => go('golf')} title="Round" /><Empty icon={<Flag />} title="Round not found" /></>;
 
   const nums = Object.keys(r.pars).map(Number).sort((a, b) => a - b);
   const course = getCourse(r.courseId);
-  const editing = course?.holes.find(h => h.number === editingHole);
+  const editing = course?.holes.find(h => h.number === editor?.hole);
   const name = (club: string) => bag.clubs.find((c) => c.id === club)?.name ?? club;
   const played = playedHoles(r).length;
   const putts = nums.reduce((s, n) => s + (r.holes[n]?.putts ?? 0), 0);
@@ -84,19 +84,26 @@ export function RoundDetail({ id }: { id: string }) {
           <div className="divide-y rounded-2xl border bg-card">
             {nums.filter((n) => holeScore(r.holes[n]) > 0).map((n) => {
               const h = r.holes[n];
+              const editable = course?.holes.some(hole => hole.number === n);
               return (
                 <div key={n} className="flex flex-wrap gap-3 px-4 py-2.5 text-sm">
-                  <span className="w-6 shrink-0 font-semibold tabular-nums">{n}</span>
-                  <span className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-                    {h.shots.map((s, i) => (
-                      <span key={i} className={cn('rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground', s.mishit && 'line-through opacity-60')}>
-                        {name(s.club)}{shotYards(s) != null ? ` ${Math.round(shotYards(s)!)}` : ''}
-                      </span>
-                    ))}
+                  <span className="w-6 shrink-0 self-start pt-3 font-semibold tabular-nums">{n}</span>
+                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                    {h.shots.map((s, i) => {
+                      const shot = shotId(s, i, n);
+                      const location = shotLocationLabel(s);
+                      const chip = cn('inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-left text-xs',
+                        s.pos && s.end ? 'bg-secondary text-secondary-foreground' : 'bg-orange-soft text-orange-strong');
+                      const label = <><span className={s.mishit ? 'line-through' : undefined}>{i + 1} · {name(s.club)}</span><span className="opacity-80">· {location}</span></>;
+                      return editable ? <button key={shot} type="button" className={cn(chip, 'min-h-11 hover:brightness-95')}
+                        aria-label={`Edit hole ${n}, shot ${i + 1}, ${name(s.club)}, ${location}`}
+                        onClick={() => setEditor({ hole: n, shot })}>{label}</button>
+                        : <span key={shot} className={chip}>{label}</span>;
+                    })}
                     {h.putts > 0 && <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">{h.putts} {h.putts === 1 ? 'putt' : 'putts'}</span>}
                     {h.penalties > 0 && <span className="rounded-full bg-orange-soft px-2 py-0.5 text-xs text-orange-strong">{h.penalties} pen</span>}
                   </span>
-                  {course?.holes.some(hole => hole.number === n) && <Button variant="ghost" className="min-h-11 w-full justify-start rounded-xl" onClick={() => setEditingHole(n)}>Edit hole {n} · map & shots</Button>}
+                  {editable && <Button variant="ghost" className="min-h-11 w-full justify-start rounded-xl" onClick={() => setEditor({ hole: n })}>Edit hole {n} · map & shots</Button>}
                 </div>
               );
             })}
@@ -116,8 +123,8 @@ export function RoundDetail({ id }: { id: string }) {
         </div>
       </div>
       {editing && <Suspense fallback={<p role="status">Loading hole editor…</p>}><HoleEditor key={editing.number} hole={editing}
-        state={r.holes[editing.number]} bag={bag} teeId={r.teeId} activeHole={r.done ? undefined : r.current} onClose={() => setEditingHole(null)}
-        onSave={(expected, draft) => { const latest = getState().rounds[id]; if (!latest) throw new Error('This round is no longer available.'); saveRound(commitHoleEdit(latest, editing.number, expected, draft)); setEditingHole(null); }} /></Suspense>}
+        state={r.holes[editing.number]} bag={bag} teeId={r.teeId} activeHole={r.done ? undefined : r.current} initialShot={editor?.shot} onClose={() => setEditor(null)}
+        onSave={(expected, draft) => { const latest = getState().rounds[id]; if (!latest) throw new Error('This round is no longer available.'); saveRound(commitHoleEdit(latest, editing.number, expected, draft)); setEditor(null); }} /></Suspense>}
     </div>
   );
 }

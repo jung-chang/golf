@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Feature, FeatureCollection } from 'geojson';
 import { setWorkerUrl } from 'maplibre-gl';
+import 'maplibre-gl/dist/maplibre-gl.css';
 // MapLibre finds its worker relative to its own file, which breaks once bundled;
 // let Vite build the worker as its own entry and hand MapLibre the URL.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
@@ -45,7 +46,7 @@ type Props = {
   view?: 'hole' | 'green'; // the whole hole from you, or zoomed on the green
   padBottom?: number; // px hidden under the bottom card
   hazards?: { pos: LngLat; text: string; type: 'bunker' | 'water' }[];
-  shotTags?: { pos: LngLat; text: string; shotId?: string; actionLabel?: string; offset?: [number, number] }[];
+  shotTags?: { pos: LngLat; text: string; shotId?: string; actionLabel?: string; compact?: boolean }[];
   onTargetMove?: (p: LngLat) => void;
   pinCallout?: React.ReactNode; // yardages drawn beside the pin (front / center / back)
   padTop?: number; // px kept clear at the top (hole label, location banner)
@@ -108,7 +109,9 @@ export function HoleMap(p: Props) {
       : p.view === 'green' ? [...green, offset(g, bearing(p.from, g), 12), offset(g, bearing(p.from, g) + 180, 12)]
       : [p.from, ...green, offset(g, bearing(p.from, g), 15)];
     m.resize();
-    m.fitBounds(bounds(pts), { bearing: bearing(p.from, g), maxZoom: 21, padding: { top: p.review ? (p.padBottom ? 96 : 65) : p.padTop ?? 130, bottom: Math.min((p.padBottom ?? 0) + 80, m.getContainer().clientHeight - 180), left: 56, right: 56 }, duration: p.review ? 0 : 400 });
+    const top = p.padTop ?? (p.review ? (p.padBottom ? 96 : 65) : 130);
+    const bottom = Math.max(0, Math.min((p.padBottom ?? 0) + 80, m.getContainer().clientHeight - top - 48));
+    m.fitBounds(bounds(pts), { bearing: bearing(p.from, g), maxZoom: 21, padding: { top, bottom, left: 56, right: 56 }, duration: p.review ? 0 : 400 });
     // Only on hole change / view change / explicit recenter, not on every GPS tick.
   }, [ready, hole, p.recenter, p.view, p.padBottom, p.padTop, p.review, !!p.focusPoints, moved, size.width, size.height]);
 
@@ -163,13 +166,17 @@ export function HoleMap(p: Props) {
       {p.savedPosition && <Marker longitude={p.savedPosition[0]} latitude={p.savedPosition[1]} anchor="bottom">
         <div role="img" aria-label="Saved stroke position" className="rounded-full border-2 border-white bg-orange-soft px-2 py-1 text-xs font-bold text-orange-strong shadow-md">Saved stroke</div>
       </Marker>}
-      {p.shotTags?.map((t, i) => (
-        <Marker key={`st${i}`} longitude={t.pos[0]} latitude={t.pos[1]} anchor={t.shotId === 'suggestion' || t.offset ? 'center' : 'left'} offset={t.offset ?? [-6, 0]}>
-          {p.onSelectShot && t.shotId ? <button type="button" className={`min-h-11 max-w-[260px] rounded-full border px-3 text-xs font-semibold shadow-md ${t.shotId === 'suggestion' ? 'border-[#f4cc85] bg-[#2c2417]/95 text-[#f4cc85]' : 'border-white/70 bg-black/80 text-white'}`}
-            aria-label={t.actionLabel ?? `Edit ${t.text}`} onClick={e => { e.stopPropagation(); p.onSelectShot!(t.shotId!); }}>{t.text}</button>
-            : <div className="shot-tag"><i />{t.text}</div>}
-        </Marker>
-      ))}
+      {p.shotTags?.map((t, i) => {
+        const centered = t.compact || t.shotId === 'suggestion';
+        return <Marker key={t.shotId ?? `st${i}`} longitude={t.pos[0]} latitude={t.pos[1]}
+          anchor={centered ? 'center' : 'left'} offset={centered ? [0, 0] : [-6, 0]}>
+          {p.onSelectShot && t.shotId ? <button type="button"
+            className={t.compact ? 'grid min-h-11 min-w-11 place-items-center' : `min-h-11 max-w-[260px] rounded-full border px-3 text-xs font-semibold shadow-md ${t.shotId === 'suggestion' ? 'border-[#f4cc85] bg-[#2c2417]/95 text-[#f4cc85]' : 'border-white/70 bg-black/80 text-white'}`}
+            aria-label={t.actionLabel ?? `Edit ${t.text}`} onClick={e => { e.stopPropagation(); p.onSelectShot!(t.shotId!); }}>
+            {t.compact ? <span className="grid h-7 min-w-7 place-items-center rounded-full border border-white/80 bg-black/85 px-1.5 text-xs font-semibold text-white shadow-md">{t.text}</span> : t.text}
+          </button> : <div className="shot-tag"><i />{t.text}</div>}
+        </Marker>;
+      })}
       {p.target && (
         <Marker longitude={p.target[0]} latitude={p.target[1]} draggable={!!p.onTargetMove} style={{ zIndex: 5 }}
           onDragStart={() => { targetDragSnapped.current = targetAtPin; }}
@@ -204,24 +211,24 @@ export function HoleMap(p: Props) {
       ))}
       {p.pinCallout && <Marker longitude={p.pin[0]} latitude={p.pin[1]} anchor="left" offset={[24, 0]} style={{ pointerEvents: 'none' }}>{p.pinCallout}</Marker>}
       {p.editing && (['pos', 'end'] as const).map(key => {
-        const recorded = key === 'pos' ? p.editing!.start : p.editing!.end;
-        const position = recorded ?? (key === 'pos' ? p.from : p.pin);
-        const close = distM(p.editing!.start ?? p.from, p.editing!.end ?? p.pin) < 6;
-        return <Marker key={key} longitude={position[0]} latitude={position[1]} offset={close ? [key === 'pos' ? -28 : 28, 0] : [0, 0]} draggable
+        const position = key === 'pos' ? p.editing!.start : p.editing!.end;
+        if (!position) return null;
+        return <Marker key={key} longitude={position[0]} latitude={position[1]} style={{ zIndex: p.editing!.active === key ? 7 : 6 }} draggable
           onClick={e => { e.originalEvent.stopPropagation(); p.editing!.onPick(key); }}
           onDragEnd={e => p.editing!.onMove(key, [e.lngLat.lng, e.lngLat.lat])}>
-          <button type="button" aria-label={`${recorded ? 'Move' : 'Set'} shot ${key === 'pos' ? 'start' : 'finish'}`} aria-pressed={p.editing!.active === key}
+          <button type="button" aria-label={`Move shot ${key === 'pos' ? 'start' : 'finish'}`} aria-pressed={p.editing!.active === key}
             className="grid size-11 place-items-center rounded-full border-[3px] border-white bg-[#ffb52e] text-[11px] font-bold text-[#2b1d05] shadow-lg outline-offset-4 aria-pressed:outline-2 aria-pressed:outline-[#ffb52e]"
             onKeyDown={e => {
               const directions: Record<string, number> = { ArrowUp: 0, ArrowRight: 90, ArrowDown: 180, ArrowLeft: 270 };
               if (!(e.key in directions)) return;
               e.preventDefault(); e.stopPropagation();
               p.editing!.onMove(key, offset(position, bearing(p.from, p.pin) + directions[e.key], 0.9144));
-            }}>{recorded ? '' : 'Set '}{key === 'pos' ? 'Start' : 'Finish'}</button>
+            }}>{key === 'pos' ? 'Start' : 'Finish'}</button>
         </Marker>;
       })}
       <Marker
         longitude={p.pin[0]} latitude={p.pin[1]} anchor="bottom-left" offset={[-4, 2]} draggable={!p.review}
+        style={p.review ? { pointerEvents: 'none' } : undefined}
         onClick={(e) => e.originalEvent.stopPropagation()}
         onDragEnd={(e) => p.onPinMove([e.lngLat.lng, e.lngLat.lat])}
       >

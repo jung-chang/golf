@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, CloudOff, Crosshair, Flag, Map as MapIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import 'maplibre-gl/dist/maplibre-gl.css';
 import { Empty } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';

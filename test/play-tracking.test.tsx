@@ -29,7 +29,10 @@ vi.mock('../src/play/HoleMap', () => ({ HoleMap: (p: ComponentProps<typeof HoleM
   f.map = p;
   return <div aria-label="Course map">{p.pinCallout}{p.shotTags?.map((t, i) => <button key={i} aria-label={t.actionLabel} onClick={() => p.onSelectShot?.(t.shotId!)}>{t.text}</button>)}
     {p.editing && <button onClick={() => p.editing!.onMove('pos', offset(p.from, 90, 10))}>Move start on map</button>}
-    {p.editing && <button onClick={() => p.onTap(offset(p.from, bearing(p.from, p.pin), 70))}>Place ball stop</button>}
+    {p.editing && <button onClick={() => {
+      const from = p.editing!.start ?? p.from;
+      p.onTap(offset(from, bearing(from, p.pin), 70));
+    }}>Place ball stop</button>}
   </div>;
 } }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
@@ -105,7 +108,16 @@ describe('explicit tracking on the course', () => {
     expect(screen.queryByText(/Shot saved.*Edit/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Hole 1, scorecard' }));
     fireEvent.click(screen.getByRole('button', { name: 'Edit hole 1' }));
-    expect(screen.getByRole('button', { name: 'Edit shot 1, Driver' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit shot 1, Driver' }));
+    const start = hole.tees![current().teeId].pos;
+    const end = offset(start, bearing(start, hole.green.center), 180);
+    expect(screen.getByRole('button', { name: 'Set Start' }).getAttribute('aria-pressed')).toBe('true');
+    act(() => f.map.onTap(start));
+    expect(screen.getByRole('button', { name: 'Set Finish' }).getAttribute('aria-pressed')).toBe('true');
+    act(() => f.map.onTap(end));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(current().holes[1].shots).toMatchObject([{ pos: start, end }]);
+    expect(holeScore(current().holes[1])).toBe(1);
   });
   it('opens a missed shot in the same editor and lets the club change before saving', () => {
     const tee = hole.tees![current().teeId].pos;
@@ -218,5 +230,55 @@ describe('explicit tracking on the course', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(current()).toMatchObject({ done: true, current: 8, holes: { 1: { completed: true, putts: 6 } } });
     expect(current().holes[1].shots[0].club).toBe('pw');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit hole 1 · map & shots' }));
+    await screen.findByRole('dialog', { name: 'Edit hole 1' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit shot 1, PW' })[0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Move start on map' }));
+    expect(f.map.editing?.start).not.toEqual(pos);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing' }));
+    expect(screen.queryByRole('dialog', { name: 'Edit hole 1' })).toBeNull();
+    expect(current().holes[1].shots[0].pos).toEqual(pos);
+  });
+  it('frames partial shots and lets both ends of a shared ball stop be placed from a finished round', async () => {
+    const tee = hole.tees![current().teeId].pos;
+    const towardGreen = bearing(tee, hole.green.center);
+    const start = offset(tee, towardGreen, 40);
+    const stop = offset(tee, towardGreen, 70);
+    const finish = offset(tee, towardGreen, 100);
+    f.fix = null;
+    f.state.rounds[id] = { ...current(), done: true, holes: { 1: {
+      ...emptyHole(), completed: true, pin: finish, log: ['shot', 'shot', 'holed'],
+      shots: [
+        { club: 'sw', pos: start, end: null, acc: 3, t: clock, mishit: false },
+        { id: 'two', club: 'sw', pos: null, end: finish, acc: 0, t: clock, mishit: false },
+      ],
+    } } };
+
+    render(<RoundDetail id={id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit hole 1 · map & shots' }));
+    await screen.findByRole('dialog', { name: 'Edit hole 1' });
+    expect(f.map.here).toBeNull();
+    expect(f.map.focusPoints).toEqual(expect.arrayContaining([start, finish]));
+    expect(f.map.shotTags).toMatchObject([{ pos: start, text: '1' }, { pos: finish, text: '2 · Finish' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit hole 1, shot 1, SW, Finish missing' }));
+    await screen.findByRole('dialog', { name: 'Edit hole 1' });
+    expect(screen.getByRole('button', { name: 'Set Finish' }).getAttribute('aria-pressed')).toBe('true');
+    expect(f.map.focusPoints).toContainEqual(start);
+    act(() => f.map.onTap(stop));
+
+    fireEvent.click(screen.getByRole('button', { name: 'All shots' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit shot 2, SW' })[0]);
+    expect(screen.getByRole('button', { name: 'Set Start' }).getAttribute('aria-pressed')).toBe('true');
+    expect(f.map.focusPoints).toEqual([stop, finish]);
+    act(() => f.map.onTap(stop));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(current().holes[1].shots).toMatchObject([{ pos: start, end: stop }, { pos: stop, end: finish }]);
+    expect(current().holes[1].log).toEqual(['shot', 'shot', 'holed']);
+    expect(holeScore(current().holes[1])).toBe(2);
+    expect(screen.queryByRole('button', { name: /Edit hole 1, shot .*missing/ })).toBeNull();
   });
 });
