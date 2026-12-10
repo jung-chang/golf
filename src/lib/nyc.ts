@@ -39,7 +39,7 @@ export const NYC_COURSES: NycCourse[] = [
   { code: 'SSO', name: 'South Shore', borough: 'Staten Island', tenant: 'golf-nyc', facilityId: 4051, maxDays: MAX_DAYS },
   { code: 'LTO', name: 'La Tourette', borough: 'Staten Island', tenant: 'golf-nyc', facilityId: 4049, maxDays: MAX_DAYS },
   { code: 'DYK', name: 'Dyker Beach', borough: 'Brooklyn', tenant: 'dyker-beach-golf-course', facilityId: 4048, maxDays: 10 },
-  { code: 'MPK', name: 'Marine Park', borough: 'Brooklyn', tenant: 'marine-park-golf-course', facilityId: 4857, maxDays: MAX_DAYS },
+  { code: 'MPK', name: 'Marine Park', borough: 'Brooklyn', tenant: 'marine-park-golf-course', facilityId: 4857, maxDays: MAX_DAYS, courseId: 'marine-park' },
 ];
 
 /**

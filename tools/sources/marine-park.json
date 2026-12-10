@@ -1,0 +1,239 @@
+{
+  "id": "marine-park",
+  "name": "Marine Park Golf Course",
+  "locality": "Marine Park, Brooklyn, NY",
+  "scorecard": "https://www.golfpass.com/courses/16751-marine-park-golf-course/scorecard-and-layout",
+  "osm": {
+    "course": "way/557813589"
+  },
+  "tees": [
+    {
+      "id": "blue",
+      "name": "Blue",
+      "color": "#2563eb",
+      "rating": 72.2,
+      "slope": 123
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#f5f5f5",
+      "rating": 71.5,
+      "slope": 121
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "color": "#d4a017",
+      "rating": 67.5,
+      "slope": 113
+    },
+    {
+      "id": "red",
+      "name": "Red",
+      "color": "#d33",
+      "rating": 65.2,
+      "slope": 105
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "par": 5,
+      "hcp": 7,
+      "yards": {
+        "blue": 523,
+        "white": 488,
+        "gold": 422,
+        "red": 393
+      }
+    },
+    {
+      "number": 2,
+      "par": 4,
+      "hcp": 3,
+      "yards": {
+        "blue": 443,
+        "white": 392,
+        "gold": 356,
+        "red": 328
+      }
+    },
+    {
+      "number": 3,
+      "par": 4,
+      "hcp": 1,
+      "yards": {
+        "blue": 462,
+        "white": 380,
+        "gold": 322,
+        "red": 318
+      }
+    },
+    {
+      "number": 4,
+      "par": 4,
+      "hcp": 15,
+      "yards": {
+        "blue": 372,
+        "white": 345,
+        "gold": 319,
+        "red": 247
+      }
+    },
+    {
+      "number": 5,
+      "par": 3,
+      "hcp": 17,
+      "yards": {
+        "blue": 193,
+        "white": 144,
+        "gold": 125,
+        "red": 100
+      }
+    },
+    {
+      "number": 6,
+      "par": 4,
+      "hcp": 9,
+      "yards": {
+        "blue": 399,
+        "white": 372,
+        "gold": 345,
+        "red": 295
+      }
+    },
+    {
+      "number": 7,
+      "par": 4,
+      "hcp": 11,
+      "yards": {
+        "blue": 386,
+        "white": 358,
+        "gold": 300,
+        "red": 275
+      }
+    },
+    {
+      "number": 8,
+      "par": 3,
+      "hcp": 13,
+      "yards": {
+        "blue": 184,
+        "white": 150,
+        "gold": 124,
+        "red": 117
+      }
+    },
+    {
+      "number": 9,
+      "par": 4,
+      "hcp": 5,
+      "yards": {
+        "blue": 425,
+        "white": 395,
+        "gold": 336,
+        "red": 245
+      }
+    },
+    {
+      "number": 10,
+      "par": 5,
+      "hcp": 10,
+      "yards": {
+        "blue": 495,
+        "white": 465,
+        "gold": 420,
+        "red": 363
+      }
+    },
+    {
+      "number": 11,
+      "par": 4,
+      "hcp": 12,
+      "yards": {
+        "blue": 392,
+        "white": 366,
+        "gold": 344,
+        "red": 268
+      }
+    },
+    {
+      "number": 12,
+      "par": 4,
+      "hcp": 14,
+      "yards": {
+        "blue": 390,
+        "white": 365,
+        "gold": 338,
+        "red": 291
+      }
+    },
+    {
+      "number": 13,
+      "par": 3,
+      "hcp": 16,
+      "yards": {
+        "blue": 185,
+        "white": 172,
+        "gold": 143,
+        "red": 122
+      }
+    },
+    {
+      "number": 14,
+      "par": 5,
+      "hcp": 8,
+      "yards": {
+        "blue": 555,
+        "white": 497,
+        "gold": 454,
+        "red": 356
+      }
+    },
+    {
+      "number": 15,
+      "par": 4,
+      "hcp": 2,
+      "yards": {
+        "blue": 445,
+        "white": 416,
+        "gold": 377,
+        "red": 296
+      }
+    },
+    {
+      "number": 16,
+      "par": 4,
+      "hcp": 6,
+      "yards": {
+        "blue": 413,
+        "white": 376,
+        "gold": 354,
+        "red": 265
+      }
+    },
+    {
+      "number": 17,
+      "par": 3,
+      "hcp": 18,
+      "yards": {
+        "blue": 217,
+        "white": 172,
+        "gold": 145,
+        "red": 119
+      }
+    },
+    {
+      "number": 18,
+      "par": 5,
+      "hcp": 4,
+      "yards": {
+        "blue": 528,
+        "white": 485,
+        "gold": 437,
+        "red": 356
+      }
+    }
+  ]
+}
