@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { closeSheet, go } from '@/lib/nav';
+import { scoringHistory } from '@/lib/club-log';
 import { fmtToPar, playedHoles, toPar, totalScore } from '@/lib/round';
 import { handicapIndex, summarize } from '@/lib/stats';
 import { saveRound, setActive, useStore } from '@/lib/store';
@@ -19,21 +20,26 @@ import { SyncStatus } from '@/components/data-status';
 // Charts (uPlot) load only when Trends opens.
 const Trends = lazy(() => import('./Trends'));
 
-export type GolfTab = 'rounds' | 'trends' | 'bag';
+const Clubs = lazy(() => import('./Clubs'));
+
+export type GolfTab = 'rounds' | 'trends' | 'clubs' | 'bag';
 
 export function MyGolf({ tab, start = false }: { tab: GolfTab; start?: boolean }) {
   const rounds = useStore((s) => s.rounds);
+  const imports = useStore(s => s.bag.importedRounds);
   const active = useStore((s) => (s.activeId ? s.rounds[s.activeId] : undefined));
   const [starting, setStarting] = useState(start);
   useEffect(() => { if (start) setStarting(true); }, [start]);
 
   const list = useMemo(() => Object.values(rounds).sort((a, b) => b.date.localeCompare(a.date)), [rounds]);
   const sums = useMemo(() => list.map(summarize).filter((s) => s.holes > 0).sort((a, b) => a.t - b.t), [list]);
-  const full = sums.filter((s) => s.holes === 18);
+  const history = useMemo(() => scoringHistory(sums, rounds, imports).reverse(), [sums, rounds, imports]);
+  const roundRows = [...history, ...list.filter(r => !playedHoles(r).length).map(r => ({ id: r.id, imported: false as const }))];
+  const full = history.filter((s) => s.holes === 18);
   const holes = sums.reduce((n, s) => n + s.holes, 0);
   const girHoles = sums.reduce((n, s) => n + s.girHoles, 0);
   const hi = handicapIndex(sums.flatMap((s) => (s.differential == null ? [] : [s.differential])));
-  const recent = full.slice(-5);
+  const recent = full.slice(0, 5);
 
   const end = () => {
     if (!active) return;
@@ -73,20 +79,34 @@ export function MyGolf({ tab, start = false }: { tab: GolfTab; start?: boolean }
             <TabsList className="h-10 w-full rounded-full">
               <TabsTrigger value="rounds" className="rounded-full">Rounds</TabsTrigger>
               <TabsTrigger value="trends" className="rounded-full">Trends</TabsTrigger>
+              <TabsTrigger value="clubs" className="rounded-full">Clubs</TabsTrigger>
               <TabsTrigger value="bag" className="rounded-full">Bag</TabsTrigger>
             </TabsList>
           </Tabs>
 
           {tab === 'rounds' && (
-            list.length === 0 ? (
+            roundRows.length === 0 ? (
               <Empty icon={<Flag />} title="No rounds yet">
                 Choose a course and tees to get started. At your ball, mark each shot before you hit. Your scorecard and club distances build as you play.
               </Empty>
             ) : (
-              <div className="space-y-2">{list.map((r) => <RoundRow key={r.id} r={r} />)}</div>
+              <div className="space-y-2">{roundRows.map(r => r.imported
+                ? <details key={`18birdies:${r.id}`} className="rounded-2xl border bg-card p-3">
+                  <summary className="cursor-pointer font-semibold">{r.course} · {r.score}
+                    <span className="ml-2 text-xs font-normal text-muted-foreground">{new Date(r.t * 1000).toLocaleDateString()} · {r.holes} holes · 18Birdies</span>
+                  </summary>
+                  {'holeScores' in r && r.holeScores && <dl className="mt-3 grid grid-cols-6 gap-2 text-center text-sm">
+                    {Object.entries(r.holeScores).map(([hole, score]) => <div key={hole} className="rounded-lg bg-muted p-1">
+                      <dt className="text-xs text-muted-foreground">H{hole}</dt><dd className="font-semibold">{score}</dd>
+                    </div>)}
+                  </dl>}
+                </details>
+                : <RoundRow key={r.id} r={rounds[r.id]} />
+              )}</div>
             )
           )}
           {tab === 'trends' && <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}><Trends /></Suspense>}
+          {tab === 'clubs' && <Suspense fallback={<Skeleton className="h-64 rounded-2xl" />}><Clubs /></Suspense>}
           {tab === 'bag' && <BagView />}
         </div>
       </div>

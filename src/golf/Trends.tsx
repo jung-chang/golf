@@ -4,6 +4,7 @@ import type uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { ChartLine } from 'lucide-react';
 import { Empty } from '@/components/page';
+import { scoringHistory } from '@/lib/club-log';
 import { trackedShots } from '@/lib/clubs';
 import { fmtToPar } from '@/lib/round';
 import { rollingMedian, summarize } from '@/lib/stats';
@@ -43,7 +44,11 @@ export default function Trends() {
   const shots = useMemo(() => trackedShots(all), [all]);
   const [green, orange] = useMemo(() => [color('--primary'), color('--chart-trend')], [theme]);
 
-  const scoreData = useMemo<uPlot.AlignedData>(() => [sums.map((s) => s.t), sums.map((s) => s.toPar), sums.map((s) => s.differential)], [sums]);
+  const scoreRounds = useMemo(() => scoringHistory(sums, rounds, bag.importedRounds), [sums, rounds, bag.importedRounds]);
+  const full = scoreRounds.filter(r => r.holes === 18);
+  const scoreData: uPlot.AlignedData = [
+    full.map((s, i) => s.t + i * 1e-3), full.map(s => s.toPar), full.map(s => s.differential),
+  ];
   const scoreSeries = useMemo(() => [dots(green, 'To par'), line(orange, 'Differential')], [green, orange]);
 
   const tracked = bag.clubs.filter((c) => shots.some((s) => s.club === c.id));
@@ -57,20 +62,23 @@ export default function Trends() {
   }, [shots, club?.id]);
   const clubSeries = useMemo(() => [dots(green, 'Shot'), line(orange, 'Median of last 10')], [green, orange]);
 
-  if (!sums.length) return <Empty icon={<ChartLine />} title="No trends yet">Play a round and your scoring and club distances show up here.</Empty>;
-  const last = sums.at(-1)!;
+  if (!scoreRounds.length) return <Empty icon={<ChartLine />} title="No trends yet">Play a round and your scoring and club distances show up here.</Empty>;
+  const last = scoreRounds.at(-1)!;
+  const recent = full.slice(-5);
+  const best = full.length ? Math.min(...full.map(s => s.score)) : null;
 
   return (
     <div className="space-y-3">
       <Card title="Scoring" legend={['To par', 'Differential']}>
-        {sums.length > 1
+        {full.length > 1
           ? <Chart data={scoreData} series={scoreSeries} height={200} />
-          : <p className="text-sm text-muted-foreground">A trend shows up after your second round.</p>}
+          : <p className="text-sm text-muted-foreground">An 18-hole trend shows up after your second full round.</p>}
+        {best != null && <p className="text-sm font-medium">Best 18-hole score {best} · Last {recent.length} average {(recent.reduce((n, s) => n + s.score, 0) / recent.length).toFixed(1)}</p>}
         <p className="text-xs text-muted-foreground">Last round: {fmtToPar(last.toPar)} over {last.holes} {last.holes === 1 ? 'hole' : 'holes'}</p>
         <details className="text-sm">
           <summary className="flex min-h-11 cursor-pointer items-center font-medium text-primary">View scoring data</summary>
-          <div className="overflow-x-auto"><table className="w-full text-left tabular-nums"><caption className="sr-only">Scoring history shown in the chart</caption><thead><tr><th className="py-2 pr-3">Date</th><th className="pr-3">Holes</th><th className="pr-3">To par</th><th>Differential</th></tr></thead><tbody>
-            {sums.map((s) => <tr key={s.id} className="border-t"><td className="py-2 pr-3"><a className="underline" href={`#golf/round/${s.id}`}>{new Date(s.t * 1000).toLocaleDateString()}</a></td><td className="pr-3">{s.holes}</td><td className="pr-3">{fmtToPar(s.toPar)}</td><td>{s.differential ?? 'Not available'}</td></tr>)}
+          <div className="overflow-x-auto"><table className="w-full text-left tabular-nums"><caption className="sr-only">Scoring history by round</caption><thead><tr><th className="py-2 pr-3">Date</th><th className="pr-3">Holes</th><th className="pr-3">Score</th><th className="pr-3">To par</th><th>Differential</th></tr></thead><tbody>
+            {scoreRounds.map((s) => <tr key={`${s.imported}:${s.id}`} className="border-t"><td className="py-2 pr-3">{s.imported ? new Date(s.t * 1000).toLocaleDateString() : <a className="underline" href={`#golf/round/${s.id}`}>{new Date(s.t * 1000).toLocaleDateString()}</a>}</td><td className="pr-3">{s.holes}</td><td className="pr-3">{s.score}</td><td className="pr-3">{fmtToPar(s.toPar)}</td><td>{s.differential ?? 'Not available'}</td></tr>)}
           </tbody></table></div>
         </details>
       </Card>

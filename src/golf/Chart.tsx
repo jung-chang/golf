@@ -3,10 +3,11 @@ import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import { useResolvedTheme } from '@/lib/theme';
 
-export function Chart({ data, series, height = 220, yLabel }: {
+export function Chart({ data, series, height = 220, yLabel, time = true }: {
   data: uPlot.AlignedData;
   series: uPlot.Series[];
   height?: number;
+  time?: boolean;
   yLabel?: string;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -20,6 +21,7 @@ export function Chart({ data, series, height = 220, yLabel }: {
     const plot = new uPlot({
       width: el.clientWidth,
       height,
+      scales: { x: { time } },
       series: [{}, ...series],
       axes: [axis, { ...axis, label: yLabel, size: 50 }],
       legend: { show: false },
@@ -28,6 +30,6 @@ export function Chart({ data, series, height = 220, yLabel }: {
     const ro = new ResizeObserver(() => plot.setSize({ width: el.clientWidth, height }));
     ro.observe(el);
     return () => { ro.disconnect(); plot.destroy(); };
-  }, [data, series, height, yLabel, theme]);
+  }, [data, series, height, yLabel, time, theme]);
   return <div ref={box} className="-mx-1" />;
 }

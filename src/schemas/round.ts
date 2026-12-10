@@ -54,10 +54,36 @@ export const Club = z.object({
   on: z.boolean(),
 });
 
-export const Bag = z.object({
+export const ImportedClubShot = z.object({
+  id: z.string().min(1).max(200),
+  club: z.string().min(1).max(24),
+  course: z.string().min(1).max(160),
+  hole: z.number().int().min(1).max(36),
+  time: z.number().int().min(0).max(8.64e15),
+  start: LngLat,
+  end: LngLat,
+  yards: z.number().nonnegative().max(1000),
+});
+
+export const ImportedClubRound = z.object({
+  id: z.string().min(1).max(200),
+  course: z.string().min(1).max(160),
+  time: z.number().int().min(0).max(8.64e15),
+  holes: z.number().int().min(1).max(36),
+  score: z.number().int().positive(),
+  toPar: z.number().int(),
+  holeScores: z.record(z.string().regex(/^[1-9][0-9]?$/), z.number().int().positive()).optional(),
+});
+
+export const ImportedGolf = z.object({
+  importedRounds: z.array(ImportedClubRound).max(1000).optional(),
+  importedShots: z.array(ImportedClubShot).max(5000).optional(),
+  updatedAt: z.iso.datetime(),
+});
+
+export const Bag = ImportedGolf.extend({
   clubs: z.array(Club),
   useTracked: z.boolean(),
-  updatedAt: z.iso.datetime(),
 });
 
 export const Backup = z.object({
@@ -71,3 +97,5 @@ export type Round = z.infer<typeof Round>;
 export type Club = z.infer<typeof Club>;
 export type Bag = z.infer<typeof Bag>;
 export type Backup = z.infer<typeof Backup>;
+
+export type ImportedClubShot = z.infer<typeof ImportedClubShot>;

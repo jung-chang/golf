@@ -17,7 +17,7 @@ export default function Golf({ page, arg }: { page?: string; arg?: string }) {
   useEffect(() => { void load(); }, []);
   if (!loaded) return error ? <LoadError message={error} savedMember={savedMember} /> : <LoadingScreen />;
   if (page === 'round') return <RoundDetail id={arg ?? ''} />;
-  const tab: GolfTab = page === 'trends' || page === 'progress' ? 'trends' : page === 'bag' ? 'bag' : 'rounds';
+  const tab: GolfTab = page === 'trends' || page === 'progress' ? 'trends' : page === 'clubs' ? 'clubs' : page === 'bag' ? 'bag' : 'rounds';
   return <MyGolf tab={tab} start={page === 'start'} />;
 }
 

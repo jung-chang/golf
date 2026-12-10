@@ -50,7 +50,15 @@ export function BagView() {
     for (const r of parsed.data.rounds) {
       if (!have[r.id] || r.updatedAt > have[r.id].updatedAt) { saveRound(r); added++; }
     }
-    saveBag(parsed.data.bag);
+    const currentBag = getState().bag;
+    const { importedShots, importedRounds } = parsed.data.bag;
+    const shots = new Map([...(currentBag.importedShots ?? []), ...(importedShots ?? [])].map(shot => [shot.id, shot]));
+    const cards = new Map([...(currentBag.importedRounds ?? []), ...(importedRounds ?? [])].map(card => [card.id, card]));
+    if (shots.size > 5000 || cards.size > 1000) {
+      toast.error('Your rounds were imported. The bag was skipped because the merged 18Birdies history exceeds the import limit.');
+      return;
+    }
+    saveBag({ ...parsed.data.bag, importedShots: [...shots.values()], importedRounds: [...cards.values()] });
     toast.success(`Imported ${added} ${added === 1 ? 'round' : 'rounds'} and your bag`);
   }
 
