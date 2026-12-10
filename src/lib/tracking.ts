@@ -122,6 +122,19 @@ export function insertEditedShot(h: HoleState, holeNo: number, index: number, cl
   n.log.splice(logIndex, 0, 'shot');
   return n;
 }
+export function draftMapShot(h: HoleState, hole: Hole, teeId: string, index: number, club: string, bag: Bag, here: ShotFix | null) {
+  const draft = insertEditedShot(h, hole.number, index, club);
+  const shot = draft.shots[index];
+  const previousEnd = draft.shots[index - 1]?.end;
+  shot.pos = previousEnd ?? (index === 0 ? hole.tees?.[teeId]?.pos ?? null : null);
+  shot.startSource = previousEnd ? 'last-finish' : shot.pos ? 'tee' : 'unknown';
+  const next = draft.shots[index + 1];
+  const fix = !next && !h.completed && validFix(here) ? here : null;
+  shot.end = next?.pos ?? fix?.pos ?? null;
+  if (fix) { shot.endAcc = fix.acc; shot.endT = fix.t; }
+  shot.club = stockClubFor(shot.pos, shot.end, bag) ?? club;
+  return draft;
+}
 export function deleteEditedShot(h: HoleState, id: string): HoleState {
   const n = structuredClone(h), index = n.shots.findIndex(s => s.id === id);
   if (index < 0) return n;

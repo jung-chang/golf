@@ -111,6 +111,12 @@ export function Play({ roundId }: { roundId: string }) {
     text: gap.mayBeMultiple ? `Missing shots? · ${gap.yards} yd` : `Missed shot? ${shortName(clubName(gap.club))} · ${gap.yards} yd`,
     actionLabel: gap.mayBeMultiple ? `Review missing shots, ${gap.yards} yards` : `Edit missed ${clubName(gap.club)} shot, ${gap.yards} yards` });
   const focusPoints = gap?.start ? [gap.start, gap.finish.pos, ...(hole.green.polygon ?? [pin]), pin] : undefined;
+  const lastShot = hs.shots.at(-1);
+  const drawShot = () => {
+    if (!club) return;
+    const draft = T.draftMapShot(hs, hole, round.teeId, hs.shots.length, club, bag, recording);
+    setEditor({ no: hole.number, shot: draft.shots.at(-1)!.id, draft });
+  };
   const trackedYards = pending?.pos && recording ? Math.round(distYd(pending.pos, recording.pos)) : null;
   const saved = saveError ? 'Not saved on this phone' : syncStatus === 'offline' ? 'Offline · saved on this phone' : syncStatus === 'error' ? 'Saved on this phone · will sync' : null;
   return <div className="play relative h-dvh overflow-hidden bg-[#1f3324] text-white">
@@ -137,7 +143,11 @@ export function Play({ roundId }: { roundId: string }) {
     <div ref={bar} className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] mx-auto max-w-lg">
       <div className={cn('overflow-hidden rounded-[20px] p-2', DARK)}>
       {saved && <p role="status" aria-label="Saving" className={cn('mb-1 flex min-h-7 items-center justify-center gap-2 text-[10px]', saveError ? 'text-[#ffc5ad]' : 'text-white/65')}><CloudOff className="size-3" />{saved}{saveError && <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => void sync()}>Retry</button>}</p>}
-      {!live && <p role="status" aria-label="Location" className="mb-1 text-center text-[10px] text-white/55">{geo.error ? 'Location off · tee yardages' : 'Waiting for GPS · tee yardages'}</p>}
+      {!hs.completed && !recording && <p role="status" aria-label="Location" className="mb-1 text-center text-xs text-white/75">{live ? 'GPS too imprecise to record a point' : geo.error ? 'Location off · tee yardages' : 'Waiting for on-course GPS · tee yardages'}</p>}
+      {!hs.completed && !pending && <div className="flex items-center justify-center gap-3 text-xs text-[#d9e8cd]">
+        {lastShot && (!lastShot.pos || !lastShot.end) && <button type="button" className="min-h-11 underline" onClick={() => selected(T.shotId(lastShot, hs.shots.length - 1, hole.number))}>Map shot {hs.shots.length}</button>}
+        <button type="button" disabled={!club} className="min-h-11 underline" onClick={drawShot}>Add missed shot</button>
+      </div>}
       <div data-tracking-bar className="flex items-center gap-2">
         {hs.completed ? <>
           <button type="button" className="min-h-12 flex-1 rounded-xl px-3 text-sm" onClick={() => setEditor({ no: hole.number })}>Edit hole · {R.holeScore(hs)} strokes</button>
@@ -146,12 +156,12 @@ export function Play({ roundId }: { roundId: string }) {
           <button type="button" aria-label={`Choose club, currently ${club ? clubName(club) : 'none'}`} aria-expanded={clubs} className="flex min-h-12 min-w-0 shrink-0 items-center gap-1.5 rounded-xl bg-white/5 px-3 text-sm font-medium" onClick={() => setClubs(true)}>
             <span className="max-w-20 truncate">{club ? shortName(clubName(club)) : 'Club'}</span><ChevronDown className="size-3.5 text-white/50" />
           </button>
-          <button type="button" disabled={!club} aria-label={pending ? `Save here · Tracking ${clubName(pending.club)} shot${trackedYards != null ? ` · ${trackedYards} yards` : ''}` : `Start shot · ${club ? clubName(club) : 'choose club'}`}
+          <button type="button" disabled={!club} aria-label={pending ? `${recording ? 'Save here' : 'Save stroke'} · Tracking ${clubName(pending.club)} shot${trackedYards != null ? ` · ${trackedYards} yards` : ''}` : `Start shot · ${club ? clubName(club) : 'choose club'}`}
             onClick={pending ? finishShot : start} className={cn('flex min-h-12 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold whitespace-nowrap disabled:opacity-40', pending ? 'bg-[#efb352] text-[#241c0f]' : 'bg-[#d9e8cd] text-[#213d2b]')}>
             {pending && <span aria-hidden="true" data-slot="recording-indicator" className="relative size-2.5 shrink-0 rounded-full bg-red-800">
               <span className="absolute inset-0 rounded-full bg-red-800 motion-safe:animate-ping" />
             </span>}
-            {pending ? `Save here${trackedYards != null ? ` · ${trackedYards} yd` : ''}` : 'Track shot'}
+            {pending ? `${recording ? 'Save here' : 'Save stroke'}${trackedYards != null ? ` · ${trackedYards} yd` : ''}` : 'Track shot'}
           </button>
         </>}
       </div>

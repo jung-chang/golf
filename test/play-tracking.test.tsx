@@ -102,13 +102,10 @@ describe('explicit tracking on the course', () => {
     render(<Play roundId={id} />);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' })); expect(retry).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
-    advance(); fireEvent.click(screen.getByRole('button', { name: /Save here/ }));
+    advance(); fireEvent.click(screen.getByRole('button', { name: /Save stroke/ }));
     expect(current().holes[1].shots[0]).toMatchObject({ pos: null, end: null, origin: 'manual' });
     expect(holeScore(current().holes[1])).toBe(1);
-    expect(screen.queryByText(/Shot saved.*Edit/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Hole 1, scorecard' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit hole 1' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit shot 1, Driver' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Map shot 1' }));
     const start = hole.tees![current().teeId].pos;
     const end = offset(start, bearing(start, hole.green.center), 180);
     expect(screen.getByRole('button', { name: 'Set Start' }).getAttribute('aria-pressed')).toBe('true');
@@ -118,6 +115,24 @@ describe('explicit tracking on the course', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(current().holes[1].shots).toMatchObject([{ pos: start, end }]);
     expect(holeScore(current().holes[1])).toBe(1);
+  });
+  it('draws a missed Marine Park shot from the previous finish without GPS', () => {
+    const marine = getCourse('marine-park')!, start = marine.holes[0].tees!.white.pos;
+    const stop = offset(start, 0, 100), finish = offset(stop, 0, 80);
+    const first = { id: 'one', club: 'dr', pos: start, end: stop, acc: 4, t: clock, mishit: false };
+    f.state.rounds[id] = { ...newRound(marine, 'white'), id, holes: { 1: { ...emptyHole(), shots: [first], log: ['shot'] } } };
+    f.fix = null;
+    render(<Play roundId={id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add missed shot' }));
+    expect(f.map.editing).toMatchObject({ start: stop, end: null, active: 'end' });
+    act(() => f.map.onTap(finish));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel editing' }));
+    expect(current().holes[1].shots).toEqual([first]);
+    fireEvent.click(screen.getByRole('button', { name: 'Add missed shot' }));
+    act(() => f.map.onTap(finish));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(current().holes[1].shots).toMatchObject([first, { pos: stop, end: finish, startSource: 'last-finish', origin: 'manual' }]);
+    expect(holeScore(current().holes[1])).toBe(2);
   });
   it('opens a missed shot in the same editor and lets the club change before saving', () => {
     const tee = hole.tees![current().teeId].pos;

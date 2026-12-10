@@ -3,7 +3,7 @@ import { ChevronDown, Crosshair, Trash2 } from 'lucide-react';
 import type { Bag, HoleState, Shot } from '../schemas/round';
 import type { Hole } from '../schemas/course';
 import { holeScore } from '../lib/round';
-import { deleteEditedShot, insertEditedShot, prepareHole, shotId, splitEditedShot, stockClubFor, validFix, type ShotFix } from '../lib/tracking';
+import { deleteEditedShot, draftMapShot, prepareHole, shotId, splitEditedShot, type ShotFix } from '../lib/tracking';
 import type { LngLat } from '../lib/geo';
 import { shortName, shotLocationLabel, shotYards } from '../lib/clubs';
 import { cn } from '../lib/utils';
@@ -61,6 +61,7 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
     update(h => {
       const s = h.shots.find(s => s.id === selected); if (!s) return;
       s[key] = pos; s.origin = 'manual';
+      if (key === 'pos') { s.startSource = 'manual'; s.acc = 0; }
       if (key === 'end') {
         s.endAcc = null;
         delete s.endT;
@@ -70,13 +71,7 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
   };
   const add = () => {
     const index = selected ? draft.shots.findIndex(s => s.id === selected) + 1 : draft.shots.length;
-    const n = insertEditedShot(draft, hole.number, index, selectedShot?.club ?? bag.clubs.find(c => c.on)?.id ?? 'dr');
-    // Previous finish / next start are only draft suggestions, never rewrites of neighbors.
-    n.shots[index].pos = n.shots[index - 1]?.end ?? (index === 0 ? hole.tees?.[teeId]?.pos ?? null : null);
-    const fix = validFix(here) && !draft.completed ? here : null;
-    n.shots[index].end = n.shots[index + 1]?.pos ?? fix?.pos ?? null;
-    if (!n.shots[index + 1]?.pos && fix) { n.shots[index].endAcc = fix.acc; n.shots[index].endT = fix.t; }
-    n.shots[index].club = stockClubFor(n.shots[index].pos, n.shots[index].end, bag) ?? n.shots[index].club;
+    const n = draftMapShot(draft, hole, teeId, index, selectedShot?.club ?? bag.clubs.find(c => c.on)?.id ?? 'dr', bag, here);
     setDraft(n); choose(n.shots[index].id!, n.shots);
   };
   const addedShot = draft.shots.length > expected.current.shots.length;
@@ -161,6 +156,13 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
               {selectedShot[key] ? '' : 'Set '}{key === 'pos' ? 'Start' : 'Finish'}
             </button>)}
           </div>
+          {!selectedShot.pos && draft.shots[selectedIndex - 1]?.end && <button type="button" className="min-h-11 px-1 text-xs underline" onClick={() => {
+            update(h => {
+              const shot = h.shots[selectedIndex], previous = h.shots[selectedIndex - 1];
+              shot.pos = previous.end; shot.startSource = 'last-finish'; shot.origin = 'manual'; shot.acc = previous.endAcc ?? 0;
+            });
+            setPoint('end');
+          }}>Use previous finish as start</button>}
           <p aria-live="polite" className="px-1 pt-2 text-xs text-white/65">Tap the map to {selectedShot[point] ? 'move' : 'place'} the {point === 'pos' ? 'start' : 'finish'}.</p>
         </div>}
         {error && <p role="alert" className="my-2 text-xs text-orange">{error}</p>}
