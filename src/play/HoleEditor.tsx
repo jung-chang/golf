@@ -22,7 +22,10 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
   const expected = useRef(structuredClone(state));
   const [draft, setDraft] = useState(() => prepareHole(initialDraft ?? state, hole.number));
   const [selected, setSelected] = useState<string | null>(initialShot ?? null);
-  const [point, setPoint] = useState<'pos' | 'end'>(() => firstPoint(draft.shots.find(s => s.id === initialShot)));
+  const [point, setPoint] = useState<'pos' | 'end'>(() => {
+    const shot = draft.shots.find(s => s.id === initialShot);
+    return initialDraft && shot?.pos ? 'end' : firstPoint(shot);
+  });
   const [clubs, setClubs] = useState(false), [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [error, setError] = useState(''), [recenter, setRecenter] = useState(0);
   const [replaceAdjustment, setReplaceAdjustment] = useState(false);

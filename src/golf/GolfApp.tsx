@@ -28,7 +28,10 @@ export function PlayScreen() {
   const error = useStore((s) => s.error);
   const savedMember = useStore((s) => s.savedMember);
   useEffect(() => { void load(); }, []);
-  useEffect(() => { if (loaded && !activeId) go('golf'); }, [loaded, activeId]);
+  useEffect(() => {
+    // Finishing a round clears the active ID while navigating to its scorecard.
+    if (loaded && !activeId && location.hash === '#golf/play') go('golf');
+  }, [loaded, activeId]);
   if (!loaded) return error ? <LoadError message={error} savedMember={savedMember} /> : <LoadingScreen />;
   if (!activeId) return <LoadingScreen label="Opening My golf…" />;
   return <Suspense fallback={<LoadingScreen label="Loading the course map…" />}><Play key={activeId} roundId={activeId} /></Suspense>;

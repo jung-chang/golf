@@ -140,6 +140,19 @@ describe('explicit tracking on the course', () => {
     expect(current().holes[1].shots).toMatchObject([first, { pos: stop, end: finish, startSource: 'last-finish', origin: 'manual' }]);
     expect(holeScore(current().holes[1])).toBe(2);
   });
+  it('adjusts the GPS finish without moving the default start of a missed shot', () => {
+    const tee = hole.tees![current().teeId].pos;
+    const stop = offset(tee, 0, 100), gps = offset(stop, 0, 80), finish = offset(gps, 90, 8);
+    const first = { id: 'one', club: 'dr', pos: tee, end: stop, acc: 3, t: clock, mishit: false };
+    f.state.rounds[id] = { ...current(), holes: { 1: { ...emptyHole(), shots: [first], log: ['shot'] } } };
+    fixAt(gps);
+    render(<Play roundId={id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add missed shot' }));
+    expect(f.map.editing).toMatchObject({ start: stop, end: gps, active: 'end' });
+    act(() => f.map.onTap(finish));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(current().holes[1].shots).toMatchObject([first, { pos: stop, end: finish, startSource: 'last-finish' }]);
+  });
   it('opens a missed shot in the same editor and lets the club change before saving', () => {
     const tee = hole.tees![current().teeId].pos;
     fixAt(offset(tee, 0, 90));
