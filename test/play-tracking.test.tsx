@@ -130,6 +130,12 @@ describe('explicit tracking on the course', () => {
     expect(current().holes[1].shots).toEqual([first]);
     fireEvent.click(screen.getByRole('button', { name: 'Add missed shot' }));
     act(() => f.map.onTap(finish));
+    expect(screen.getByText('Start is at the previous finish.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    act(() => f.map.onTap(start));
+    expect(f.map.editing).toMatchObject({ start, end: finish });
+    fireEvent.click(screen.getByRole('button', { name: 'Use previous finish as start' }));
+    expect(f.map.editing).toMatchObject({ start: stop, end: finish, active: 'end' });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(current().holes[1].shots).toMatchObject([first, { pos: stop, end: finish, startSource: 'last-finish', origin: 'manual' }]);
     expect(holeScore(current().holes[1])).toBe(2);

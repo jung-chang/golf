@@ -41,6 +41,8 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
   }, []);
   const selectedIndex = draft.shots.findIndex(s => s.id === selected);
   const selectedShot = draft.shots[selectedIndex];
+  const previousFinish = draft.shots[selectedIndex - 1]?.end;
+  const startsAtPreviousFinish = previousFinish && selectedShot?.pos?.[0] === previousFinish[0] && selectedShot.pos[1] === previousFinish[1];
   const name = (club: string) => bag.clubs.find(c => c.id === club)?.name ?? club;
   const base = hole.tees?.[teeId]?.pos ?? hole.path?.[0] ?? hole.green.center;
   const pin = draft.pin ?? hole.green.center;
@@ -156,7 +158,8 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
               {selectedShot[key] ? '' : 'Set '}{key === 'pos' ? 'Start' : 'Finish'}
             </button>)}
           </div>
-          {!selectedShot.pos && draft.shots[selectedIndex - 1]?.end && <button type="button" className="min-h-11 px-1 text-xs underline" onClick={() => {
+          {startsAtPreviousFinish && <p className="px-1 pt-2 text-xs text-white/75">Start is at the previous finish.</p>}
+          {previousFinish && !startsAtPreviousFinish && <button type="button" className="min-h-11 px-1 text-xs underline" onClick={() => {
             update(h => {
               const shot = h.shots[selectedIndex], previous = h.shots[selectedIndex - 1];
               shot.pos = previous.end; shot.startSource = 'last-finish'; shot.origin = 'manual'; shot.acc = previous.endAcc ?? 0;
