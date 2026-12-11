@@ -99,3 +99,4 @@ export type Bag = z.infer<typeof Bag>;
 export type Backup = z.infer<typeof Backup>;
 
 export type ImportedClubShot = z.infer<typeof ImportedClubShot>;
+export type ImportedClubRound = z.infer<typeof ImportedClubRound>;

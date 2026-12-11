@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { ImportedClubRound, ImportedClubShot, type Bag, type Round } from '@/schemas/round';
+import { ImportedClubRound, ImportedClubShot, type Round } from '@/schemas/round';
 import { courseEntries, getCourse } from './courses';
 import { bearing, distYd, type LngLat } from './geo';
-import type { RoundSummary } from './stats';
 
 export type ClubLogShot = {
   id: string;
@@ -17,18 +16,7 @@ export type ClubLogShot = {
   reference?: LngLat;
 };
 
-const normalizeClubLogCourse = (name: string) => name.trim().toLowerCase().replace(/ golf course$/, '');
-
-export function scoringHistory(summaries: RoundSummary[], rounds: Record<string, Round>, imported: Bag['importedRounds']) {
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
-  const key = (course: string, t: number, holes: number, score: number) =>
-    `${day.format(t)}|${normalizeClubLogCourse(course)}|${holes}|${score}`;
-  const native = summaries.map(s => ({ ...s, course: rounds[s.id].courseName, imported: false as const }));
-  const seen = new Set(native.map(s => key(s.course, s.t * 1000, s.holes, s.score)));
-  const extra = (imported ?? []).filter(r => !seen.has(key(r.course, r.time, r.holes, r.score)))
-    .map(r => ({ ...r, t: r.time / 1000, differential: null, imported: true as const }));
-  return [...native, ...extra].sort((a, b) => a.t - b.t);
-}
+export const normalizeClubLogCourse = (name: string) => name.trim().toLowerCase().replace(/ golf course$/, '');
 
 export function clubLog(rounds: Round[], imported: ImportedClubShot[]): ClubLogShot[] {
   const native: ClubLogShot[] = rounds.flatMap(r => Object.entries(r.holes).flatMap(([hole, h]) => {

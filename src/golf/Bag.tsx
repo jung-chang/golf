@@ -1,15 +1,63 @@
 // Your bag: which clubs you carry, how far you think they go (stock), and how far they really go (tracked).
 import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Download, Plus, Upload } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, FileUp, Plus, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { Group, Row } from '@/components/page';
+import { Group, PageHeader, Row } from '@/components/page';
 import { Button } from '@/components/ui/button';
 import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { clubStats, MIN_TRACKED, PUTTER } from '@/lib/clubs';
+import { readBirdiesShots } from '@/lib/club-log';
+import { go } from '@/lib/nav';
+import { SyncStatus } from '@/components/data-status';
 import { getState, saveBag, saveRound, useStore } from '@/lib/store';
 import { Backup, type Club } from '@/schemas/round';
+
+/** You → My bag: the clubs, then getting rounds in and out (18Birdies, backup). */
+export function BagPage() {
+  return (
+    <div className="pb-8">
+      <PageHeader back={() => go('profile')} title="My bag" />
+      <div className="space-y-5 px-4 pt-2"><SyncStatus /><BagView /></div>
+    </div>
+  );
+}
+
+/** Adds an 18Birdies export's scorecards and measured shots; importing the same file again updates them. */
+async function import18Birdies(file: File) {
+  try {
+    const owner = getState().owner;
+    const { shots, rounds } = readBirdiesShots(JSON.parse(await file.text()));
+    const current = getState();
+    if (!owner || current.owner !== owner || !current.loaded) return;
+    const merged = new Map((current.bag.importedShots ?? []).map(s => [s.id, s]));
+    const cards = new Map((current.bag.importedRounds ?? []).map(r => [r.id, r]));
+    const before = merged.size;
+    const cardsBefore = cards.size;
+    for (const shot of shots) merged.set(shot.id, shot);
+    for (const round of rounds) cards.set(round.id, round);
+    if (merged.size > 5000 || cards.size > 1000) throw new Error('This archive exceeds the import limit.');
+    if (!shots.length && !rounds.length) throw new Error('No usable rounds or shots were found in this archive.');
+    saveBag({ ...current.bag, importedShots: [...merged.values()], importedRounds: [...cards.values()] });
+    toast.success(`18Birdies history updated · ${cards.size - cardsBefore} new rounds · ${merged.size - before} new shots`);
+  } catch (error) {
+    toast.error(error instanceof SyntaxError ? 'Choose an 18Birdies JSON export.' : error instanceof Error ? error.message : 'Import failed.');
+  }
+}
+
+function FileRow({ icon, label, sub, accept, onFile }: { icon: React.ReactNode; label: string; sub?: string; accept: string; onFile: (f: File) => void }) {
+  return (
+    <label className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-2 focus-within:ring-2 focus-within:ring-ring active:bg-accent">
+      <span className="grid size-8 shrink-0 place-content-center rounded-lg bg-accent text-accent-foreground [&_svg]:size-4">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.9375rem]">{label}</span>
+        {sub && <span className="block text-sm text-muted-foreground">{sub}</span>}
+      </span>
+      <input type="file" accept={accept} className="sr-only" onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f) onFile(f); }} />
+    </label>
+  );
+}
 
 export function BagView() {
   const bag = useStore((s) => s.bag);
@@ -42,10 +90,13 @@ export function BagView() {
   }
 
   async function importBackup(file: File) {
+    const owner = getState().owner;
     let parsed;
     try { parsed = Backup.safeParse(JSON.parse(await file.text())); } catch { parsed = null; }
     if (!parsed?.success) return void toast.error("That file isn't a backup from this app");
-    const have = getState().rounds;
+    const current = getState();
+    if (!owner || current.owner !== owner || !current.loaded) return;
+    const have = current.rounds;
     let added = 0;
     for (const r of parsed.data.rounds) {
       if (!have[r.id] || r.updatedAt > have[r.id].updatedAt) { saveRound(r); added++; }
@@ -88,13 +139,19 @@ export function BagView() {
         </Row>
       </Group>
 
-      <Group title="Backup" aside={<span className="text-xs text-muted-foreground">rounds also sync automatically</span>}>
-        <Row icon={<Download />} label="Export to a file" onClick={exportBackup} />
-        <label className="flex min-h-12 w-full cursor-pointer items-center gap-3 px-4 py-2 active:bg-accent">
-          <span className="grid size-8 shrink-0 place-content-center rounded-lg bg-accent text-accent-foreground [&_svg]:size-4"><Upload /></span>
-          <span className="flex-1 text-[0.9375rem]">Import a backup</span>
-          <input type="file" accept="application/json" hidden onChange={(e) => e.target.files?.[0] && void importBackup(e.target.files[0])} />
-        </label>
+      <Group title="18Birdies">
+        <div className="space-y-2 px-4 py-3">
+          <Button asChild variant="outline" className="min-h-11">
+            <a href="https://18birdies.com/download-account-data/" target="_blank" rel="noopener noreferrer">Download from 18Birdies <ExternalLink aria-hidden="true" /></a>
+          </Button>
+          <p className="text-sm text-muted-foreground">Sign in on 18Birdies and download your account JSON. Import it here whenever you want to update your history.</p>
+        </div>
+        <FileRow icon={<FileUp />} label="Import 18Birdies JSON" sub={`${bag.importedRounds?.length ?? 0} rounds · ${bag.importedShots?.length ?? 0} shots imported`} accept=".json,application/json" onFile={(f) => void import18Birdies(f)} />
+      </Group>
+
+      <Group title="Backup">
+        <Row icon={<Download />} label="Export a backup" onClick={exportBackup} />
+        <FileRow icon={<Upload />} label="Restore a backup" accept="application/json" onFile={(f) => void importBackup(f)} />
       </Group>
 
       <ClubSheet

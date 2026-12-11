@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { CalendarSearch, ChevronRight, Flag, UserRound, Users } from 'lucide-react';
+import { CalendarSearch, ChartLine, ChevronRight, Flag, UserRound, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { cn } from '@/lib/utils';
@@ -20,16 +20,25 @@ import { fmtToPar, playedHoles, toPar } from '@/lib/round';
 import { load as loadRounds, useStore } from '@/lib/store';
 import { fmtMinutes, toMinutes } from '@/lib/teetimes';
 
-// Shot tracking loads only when opened: My golf inside the app, Play full screen.
+// Shot tracking loads only when opened: rounds, trends and the bag inside the app, Play full screen.
 const Golf = lazy(() => import('./golf/GolfApp'));
 const PlayScreen = lazy(() => import('./golf/GolfApp').then((m) => ({ default: m.PlayScreen })));
 
-// Three places: find a time (alerts are saved searches, so they live here), the group's games, and you.
+// Four places: find a time (alerts are saved searches, so they live here), games and rounds, your numbers, and you.
+// Golf screens (#golf/<page>) sit under the tab they belong to.
 const TABS = [
-  { id: '', label: 'Tee times', icon: CalendarSearch, pages: ['', 'results', 'alerts', 'simulators'] },
-  { id: 'games', label: 'Games', icon: Users, pages: ['games'] },
-  { id: 'profile', label: 'You', icon: UserRound, pages: ['profile', 'golf'] },
+  { id: '', label: 'Tee times', icon: CalendarSearch },
+  { id: 'games', label: 'Games', icon: Users },
+  { id: 'golf/trends', label: 'Trends', icon: ChartLine },
+  { id: 'profile', label: 'You', icon: UserRound },
 ] as const;
+
+function tabOf(page: string, sub?: string) {
+  if (page === 'games') return 'games';
+  if (page === 'profile') return 'profile';
+  if (page === 'golf') return sub === 'bag' ? 'profile' : sub === 'trends' || sub === 'clubs' || sub === 'club' ? 'golf/trends' : 'games';
+  return '';
+}
 
 type Badges = { games: number; alerts: number; today: { id: string; code: string; teetime: string } | null };
 
@@ -53,7 +62,7 @@ function UpNext({ today, page }: { today: Badges['today']; page: string }) {
   useEffect(() => { void loadRounds(); }, []);
   const round = useStore((s) => (s.activeId ? s.rounds[s.activeId] : undefined));
   const cls = 'mx-3 mt-2 flex min-h-11 items-center gap-2 rounded-2xl px-4 text-sm font-medium shadow-sm active:opacity-90';
-  if (round && !round.done && page !== 'golf') { // My golf leads with the round in progress
+  if (round && !round.done) {
     const thru = playedHoles(round).length;
     return (
       <a href="#golf/play" className={cn(cls, 'bg-orange text-orange-foreground')}>
@@ -102,13 +111,13 @@ export function App() {
 
   let screen;
   if (page === 'golf') screen = <Suspense fallback={<LoadingScreen />}><Golf page={rest[0]} arg={rest[1]} /></Suspense>;
-  else if (page === 'games') screen = <Games focusId={rest[0]} />;
+  else if (page === 'games') screen = rest[0] === 'past' ? <Games view="past" /> : <Games focusId={rest[0]} />;
   else if (page === 'simulators') screen = <Simulators />;
   else if (page === 'alerts') screen = <Alerts focusId={rest[0]} />;
   else if (page === 'profile') screen = <Profile />;
   else screen = <TeeTimes view={page === 'results' ? 'results' : 'search'} alerts={badges.alerts} />;
 
-  const current = TABS.find((t) => (t.pages as readonly string[]).includes(page))?.id ?? '';
+  const current = tabOf(page, rest[0]);
   const count = (id: string) => (id === 'games' ? badges.games : id === '' ? badges.alerts : 0);
   return (
     <div className="flex h-dvh flex-col">

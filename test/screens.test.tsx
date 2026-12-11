@@ -14,9 +14,10 @@ const fixture = vi.hoisted(() => ({
   fix: null as Fix | null,
 }));
 const apiMock = vi.hoisted(() => vi.fn());
+const saveBagMock = vi.hoisted(() => vi.fn());
 const saveRoundMock = vi.hoisted(() => vi.fn());
 vi.mock('../src/lib/api', () => ({ api: apiMock, SIGNED_OUT: 'signed-out', ACCOUNT_CHANGED: 'account-changed' }));
-vi.mock('../src/lib/store', () => ({ useStore: (select: (s: typeof fixture.state) => unknown) => select(fixture.state), load: vi.fn(async () => {}), sync: vi.fn(async () => {}), setActive: vi.fn(), startRound: vi.fn(), saveRound: saveRoundMock }));
+vi.mock('../src/lib/store', () => ({ getState: () => fixture.state, useStore: (select: (s: typeof fixture.state) => unknown) => select(fixture.state), load: vi.fn(async () => {}), sync: vi.fn(async () => {}), setActive: vi.fn(), startRound: vi.fn(), saveRound: saveRoundMock, saveBag: saveBagMock }));
 vi.mock('../src/play/HoleMap', () => ({ HoleMap: (p: { pinCallout?: React.ReactNode }) => <div aria-label="Course map">{p.pinCallout}</div>, labelAt: vi.fn() }));
 vi.mock('../src/play/useGeolocation', () => ({ useGeolocation: () => ({ fix: fixture.fix, error: fixture.fix ? null : 'Location permission denied', inject: vi.fn() }), useWakeLock: vi.fn() }));
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), message: vi.fn(), error: vi.fn(), warning: vi.fn() }));
@@ -26,6 +27,8 @@ vi.mock('../src/lib/push', () => ({ pushSupported: () => false, pushEnabled: asy
 vi.mock('../src/lib/theme', () => ({ useTheme: () => 'light', useResolvedTheme: () => 'light', setTheme: vi.fn() }));
 import { Profile } from '../src/features/profile/Profile';
 import { Games } from '../src/features/games/Games';
+import { RoundDetail } from '../src/golf/RoundDetail';
+import { BagView } from '../src/golf/Bag';
 
 
 beforeEach(() => {
@@ -33,6 +36,7 @@ beforeEach(() => {
   fixture.member.handicap = 12.4;
   fixture.failGames = false;
   fixture.fix = null;
+  saveBagMock.mockReset().mockImplementation((bag) => { fixture.state.bag = bag; });
   saveRoundMock.mockClear();
   apiMock.mockReset().mockImplementation(async (path, init) => {
     if (path === '/me') {
@@ -79,6 +83,47 @@ describe('profile and game recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText('Nothing planned');
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('past rounds', () => {
+  it('lists imported and tracked rounds under Past, by month', async () => {
+    fixture.state = { ...fixture.state, bag: { ...defaultBag(), importedRounds: [{ id: 'b1', course: 'Example Golf Course', time: Date.parse('2026-06-14T16:00:00Z'), holes: 18, score: 88, toPar: 16 }] } };
+    render(<Games view="past" />);
+    const row = await screen.findByRole('link', { name: /Example.*88/ });
+    expect(row.getAttribute('href')).toBe('#golf/round/b1');
+    expect(screen.getByText('June 2026')).toBeTruthy();
+  });
+});
+
+describe('an imported round', () => {
+  it('links to the official download and updates the same scorecard on re-import', async () => {
+    render(<BagView />);
+    expect(screen.getByRole('link', { name: 'Download from 18Birdies' }).getAttribute('href')).toBe('https://18birdies.com/download-account-data/');
+    const importRound = async (score: number) => {
+      const file = new File([], 'account.json', { type: 'application/json' });
+      Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ myData: {
+        activityData: { rounds: [{ id: 'b1', clubId: { id: 'c1' }, timestamp: 1720000000000, strokes: score, score: score - 4, holeStrokes: [score] }] },
+        clubData: { playedClubs: [{ clubId: 'c1', name: 'Example Golf Course' }] },
+      } }) });
+      await act(async () => fireEvent.change(screen.getByLabelText(/Import 18Birdies JSON/), { target: { files: [file] } }));
+    };
+    await importRound(5);
+    await importRound(4);
+    expect(saveBagMock).toHaveBeenCalledTimes(2);
+    expect(fixture.state.bag.importedRounds).toMatchObject([{ id: 'b1', score: 4, holeScores: { 1: 4 } }]);
+  });
+
+  it('shows its scorecard and each hole\'s shots', () => {
+    const time = Date.parse('2026-06-14T16:00:00Z');
+    fixture.state = { ...fixture.state, bag: { ...defaultBag(),
+      importedRounds: [{ id: 'b1', course: 'Example Golf Course', time, holes: 2, score: 9, toPar: 1, holeScores: { 1: 5, 2: 4 } }],
+      importedShots: [{ id: '18birdies:b1:1:1:7i', club: '7i', course: 'Example Golf Course', hole: 1, time, start: [-73, 40], end: [-73, 40.001], yards: 152 }] } };
+    render(<RoundDetail id="b1" />);
+    expect(screen.getByRole('heading', { name: 'Example' })).toBeTruthy();
+    expect(screen.getByText('Hole by hole')).toBeTruthy();
+    expect(screen.getByText('152 y')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Delete round/ })).toBeNull(); // imports are read-only
   });
 });
 

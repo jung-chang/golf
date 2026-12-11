@@ -1,107 +1,166 @@
-// Trends: scoring over time, and how far each club really goes.
-import { useMemo, useState } from 'react';
+// Trends: your headline numbers, then Scoring (score, putting, greens over time; how holes go against par)
+// or Clubs (how far each club goes). Rounds tracked here and imported from 18Birdies both count.
+import { useMemo } from 'react';
 import type uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import { ChartLine } from 'lucide-react';
-import { Empty } from '@/components/page';
-import { scoringHistory } from '@/lib/club-log';
-import { trackedShots } from '@/lib/clubs';
-import { fmtToPar } from '@/lib/round';
-import { rollingMedian, summarize } from '@/lib/stats';
+import { Empty, PageHeader } from '@/components/page';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { playedRounds, rollingMean, scoreMix, type PlayedRound } from '@/lib/history';
+import { handicapIndex } from '@/lib/stats';
 import { useStore } from '@/lib/store';
+import { useResolvedTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 import { Chart } from './Chart';
-import { useResolvedTheme } from '@/lib/theme';
+import { ClubsOverview } from './Clubs';
 
-// Theme colours: green for each round or shot, tangerine for the trend through them.
+const RECENT = 10;
 const color = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const dots = (stroke: string, label: string): uPlot.Series => ({ label, stroke, width: 0, points: { show: true, size: 7, fill: stroke }, paths: () => null });
-const line = (stroke: string, label: string): uPlot.Series => ({ label, stroke, width: 2.5, points: { show: false }, spanGaps: true });
+const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 
-function Card({ title, legend, children }: { title: string; legend?: [string, string]; children: React.ReactNode }) {
+export default function Trends({ view }: { view: 'scoring' | 'clubs' }) {
+  const rounds = useStore((s) => s.rounds);
+  const imported = useStore((s) => s.bag.importedRounds);
+  const played = useMemo(() => playedRounds(rounds, imported).filter((r) => r.done && r.holes > 0), [rounds, imported]);
+
+  // Headline numbers, from your most recent rounds (newest first).
+  const full = played.filter((r) => r.holes === 18);
+  const withPutts = played.filter((r) => r.puttHoles > 0).slice(0, RECENT);
+  const puttHoles = withPutts.reduce((n, r) => n + r.puttHoles, 0);
+  const hi = handicapIndex(played.flatMap((r) => (r.differential == null ? [] : [r.differential])).reverse());
+  const stats: [string, string][] = [
+    ['Handicap', hi != null ? hi.toFixed(1) : '–'],
+    ['Avg score', full.length ? mean(full.slice(0, RECENT).map((r) => r.score)).toFixed(1) : '–'],
+    ['Putts/hole', puttHoles ? (withPutts.reduce((n, r) => n + r.putts!, 0) / puttHoles).toFixed(2) : '–'],
+    ['Greens', puttHoles ? `${Math.round((100 * withPutts.reduce((n, r) => n + r.gir!, 0)) / puttHoles)}%` : '–'],
+  ];
+
   return (
-    <section className="space-y-3 rounded-2xl border bg-card p-4">
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold">{title}</h3>
-        {legend && (
-          <p className="flex gap-3 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-primary" />{legend[0]}</span>
-            <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded bg-chart-trend" />{legend[1]}</span>
+    <div className="pb-8">
+      <PageHeader title="Trends" />
+      <div className="space-y-4 px-4 pt-2">
+        <div>
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {stats.map(([label, value]) => (
+              <div key={label} className="rounded-2xl border bg-card px-1 py-3">
+                <p className="text-xl font-bold tabular-nums">{value}</p>
+                <p className="text-xs text-muted-foreground">{label}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 px-1 text-xs text-muted-foreground">
+            {hi == null ? 'Handicap after 3 tracked 18-hole rounds. ' : ''}Averages from your last {RECENT} rounds.
           </p>
+        </div>
+
+        <Tabs value={view} onValueChange={(v) => location.replace(`#golf/${v === 'clubs' ? 'clubs' : 'trends'}`)}>
+          <TabsList className="h-10 w-full rounded-full">
+            <TabsTrigger value="scoring" className="rounded-full">Scoring</TabsTrigger>
+            <TabsTrigger value="clubs" className="rounded-full">Clubs</TabsTrigger>
+          </TabsList>
+        </Tabs>
+
+        {view === 'clubs' ? <ClubsOverview /> : played.length ? <Scoring played={played} /> : (
+          <Empty icon={<ChartLine />} title="No trends yet">Play a round, or import your 18Birdies history from You → My bag.</Empty>
         )}
       </div>
-      {children}
+    </div>
+  );
+}
+
+function Scoring({ played }: { played: PlayedRound[] }) {
+  const theme = useResolvedTheme();
+  const [green, orange] = useMemo(() => [color('--primary'), color('--chart-trend')], [theme]);
+  const old = useMemo(() => [...played].reverse(), [played]); // oldest first for charts
+  const full = old.filter((r) => r.holes === 18);
+  const putting = old.filter((r) => r.puttHoles > 0);
+  const { mix, holes, byPar } = useMemo(() => scoreMix(played), [played]);
+  const best = full.length ? Math.min(...full.map((r) => r.score)) : null;
+
+  return (
+    <div className="space-y-3">
+      <TrendCard title="Score" note={best != null ? `18 holes · best ${best}` : undefined} rounds={full} value={(r) => r.score} green={green} orange={orange}
+        empty="Your 18-hole scores chart here after two full rounds." />
+      <TrendCard title="Putts per hole" rounds={putting} value={(r) => r.putts! / r.puttHoles} digits={2} green={green} orange={orange}
+        empty="Log putts in a round and your putting trend shows here." />
+      <TrendCard title="Greens in regulation" rounds={putting} value={(r) => (100 * r.gir!) / r.puttHoles} unit="%" yRange={[0, 100]} green={green} orange={orange}
+        empty="Greens are counted on holes where you logged putts." />
+      {holes > 0 && <ScoreMix mix={mix} holes={holes} byPar={byPar} />}
+    </div>
+  );
+}
+
+/** A per-round number over time: each round as a dot, the 5-round average as a line, and the latest average. */
+function TrendCard({ title, note, rounds, value, unit = '', digits = 0, yRange, empty, green, orange }: {
+  title: string; note?: string; rounds: PlayedRound[]; value: (r: PlayedRound) => number; unit?: string; digits?: number; yRange?: [number, number]; empty: string; green: string; orange: string;
+}) {
+  const data = useMemo<uPlot.AlignedData>(() => {
+    const ys = rounds.map(value);
+    // uPlot needs strictly increasing x; nudge rounds on the same day.
+    return [rounds.map((r, i) => r.t / 1000 + i * 1e-3), ys, rollingMean(ys)];
+  }, [rounds, value]);
+  const series = useMemo<uPlot.Series[]>(() => [
+    { label: 'Round', stroke: green, width: 0, paths: () => null, points: { show: true, size: 7, fill: green } },
+    { label: '5-round average', stroke: orange, width: 2.5, points: { show: false } },
+  ], [green, orange]);
+  const latest = (data[2] as number[]).at(-1);
+  return (
+    <section className="space-y-2 rounded-2xl border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <div>
+          <h3 className="font-semibold">{title}</h3>
+          {note && <p className="text-xs text-muted-foreground">{note}</p>}
+        </div>
+        {latest != null && <p className="text-right"><span className="text-xl font-bold tabular-nums">{latest.toFixed(digits)}{unit}</span><span className="block text-xs text-muted-foreground">last 5 avg</span></p>}
+      </div>
+      {rounds.length > 1 ? (
+        <>
+          <Chart data={data} series={series} height={160} yRange={yRange} />
+          <p className="flex gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="size-2 rounded-full bg-primary" />Each round</span>
+            <span className="flex items-center gap-1"><span className="h-0.5 w-3 rounded bg-chart-trend" />5-round average</span>
+          </p>
+        </>
+      ) : <p className="text-sm text-muted-foreground">{empty}</p>}
     </section>
   );
 }
 
-export default function Trends() {
-  const theme = useResolvedTheme();
-  const rounds = useStore((s) => s.rounds);
-  const bag = useStore((s) => s.bag);
-  const all = useMemo(() => Object.values(rounds), [rounds]);
-  const sums = useMemo(() => all.map(summarize).filter((s) => s.holes > 0).sort((a, b) => a.t - b.t), [all]);
-  const shots = useMemo(() => trackedShots(all), [all]);
-  const [green, orange] = useMemo(() => [color('--primary'), color('--chart-trend')], [theme]);
+const MIX = [
+  ['birdie', 'Birdie+', 'bg-primary'],
+  ['par', 'Par', 'bg-primary/45'],
+  ['bogey', 'Bogey', 'bg-secondary'],
+  ['double', 'Double+', 'bg-orange'],
+] as const;
 
-  const scoreRounds = useMemo(() => scoringHistory(sums, rounds, bag.importedRounds), [sums, rounds, bag.importedRounds]);
-  const full = scoreRounds.filter(r => r.holes === 18);
-  const scoreData: uPlot.AlignedData = [
-    full.map((s, i) => s.t + i * 1e-3), full.map(s => s.toPar), full.map(s => s.differential),
-  ];
-  const scoreSeries = useMemo(() => [dots(green, 'To par'), line(orange, 'Differential')], [green, orange]);
-
-  const tracked = bag.clubs.filter((c) => shots.some((s) => s.club === c.id));
-  const [clubId, setClubId] = useState<string | null>(null);
-  const club = tracked.find((c) => c.id === clubId) ?? tracked[0];
-  const clubData = useMemo<uPlot.AlignedData>(() => {
-    const cs = shots.filter((s) => s.club === club?.id);
-    const yds = cs.map((s) => Math.round(s.yd));
-    // uPlot needs strictly increasing x; nudge shots logged in the same second.
-    return [cs.map((s, i) => Math.floor(s.t / 1000) + i * 1e-3), yds, rollingMedian(yds)];
-  }, [shots, club?.id]);
-  const clubSeries = useMemo(() => [dots(green, 'Shot'), line(orange, 'Median of last 10')], [green, orange]);
-
-  if (!scoreRounds.length) return <Empty icon={<ChartLine />} title="No trends yet">Play a round and your scoring and club distances show up here.</Empty>;
-  const last = scoreRounds.at(-1)!;
-  const recent = full.slice(-5);
-  const best = full.length ? Math.min(...full.map(s => s.score)) : null;
-
+/** Of every hole played, how many were birdies, pars, bogeys…; and the average score on par 3s, 4s and 5s. */
+function ScoreMix({ mix, holes, byPar }: ReturnType<typeof scoreMix>) {
+  const share = (n: number) => Math.round((100 * n) / holes);
   return (
-    <div className="space-y-3">
-      <Card title="Scoring" legend={['To par', 'Differential']}>
-        {full.length > 1
-          ? <Chart data={scoreData} series={scoreSeries} height={200} />
-          : <p className="text-sm text-muted-foreground">An 18-hole trend shows up after your second full round.</p>}
-        {best != null && <p className="text-sm font-medium">Best 18-hole score {best} · Last {recent.length} average {(recent.reduce((n, s) => n + s.score, 0) / recent.length).toFixed(1)}</p>}
-        <p className="text-xs text-muted-foreground">Last round: {fmtToPar(last.toPar)} over {last.holes} {last.holes === 1 ? 'hole' : 'holes'}</p>
-        <details className="text-sm">
-          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-primary">View scoring data</summary>
-          <div className="overflow-x-auto"><table className="w-full text-left tabular-nums"><caption className="sr-only">Scoring history by round</caption><thead><tr><th className="py-2 pr-3">Date</th><th className="pr-3">Holes</th><th className="pr-3">Score</th><th className="pr-3">To par</th><th>Differential</th></tr></thead><tbody>
-            {scoreRounds.map((s) => <tr key={`${s.imported}:${s.id}`} className="border-t"><td className="py-2 pr-3">{s.imported ? new Date(s.t * 1000).toLocaleDateString() : <a className="underline" href={`#golf/round/${s.id}`}>{new Date(s.t * 1000).toLocaleDateString()}</a>}</td><td className="pr-3">{s.holes}</td><td className="pr-3">{s.score}</td><td className="pr-3">{fmtToPar(s.toPar)}</td><td>{s.differential ?? 'Not available'}</td></tr>)}
-          </tbody></table></div>
-        </details>
-      </Card>
-
-      <Card title="Club distances" legend={club ? ['Each shot', 'Median'] : undefined}>
-        {club ? (
-          <>
-            <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-              {tracked.map((c) => (
-                <button key={c.id} type="button" aria-pressed={c.id === club.id} onClick={() => setClubId(c.id)}
-                  className={cn('h-9 shrink-0 rounded-full border px-3.5 text-sm font-medium', c.id === club.id ? 'border-primary bg-primary text-primary-foreground' : 'bg-background')}>
-                  {c.name}
-                </button>
-              ))}
-            </div>
-            {clubData[0].length > 1
-              ? <Chart data={clubData} series={clubSeries} height={200} yLabel="yards" />
-              : <p className="text-sm text-muted-foreground">One {club.name} shot so far: {clubData[1][0]} y. A trend shows up after the second.</p>}
-            <p className="text-sm text-muted-foreground">Your stock {club.name}: {club.stock ?? '–'} y · latest shot {clubData[1].at(-1)} y · recent median {clubData[2].at(-1)} y</p>
-            <details className="text-sm"><summary className="flex min-h-11 cursor-pointer items-center font-medium text-primary">View shot distances</summary><ol className="list-inside list-decimal space-y-1 text-muted-foreground">{Array.from(clubData[1] as ArrayLike<number | null | undefined>).map((yards, i) => <li key={i}>{yards} yards · recent median {clubData[2][i]} yards</li>)}</ol></details>
-          </>
-        ) : <p className="text-sm text-muted-foreground">Mark shots during a round to see how far each club goes.</p>}
-      </Card>
-    </div>
+    <section className="space-y-3 rounded-2xl border bg-card p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="font-semibold">Scoring by hole</h3>
+        <p className="text-xs text-muted-foreground tabular-nums">{holes} holes</p>
+      </div>
+      <div className="flex h-3 overflow-hidden rounded-full" aria-hidden>
+        {MIX.map(([k, , bg]) => mix[k] > 0 && <span key={k} className={bg} style={{ width: `${(100 * mix[k]) / holes}%` }} />)}
+      </div>
+      <ul className="grid grid-cols-4 gap-1 text-center">
+        {MIX.map(([k, label, bg]) => (
+          <li key={k}>
+            <p className="text-base font-bold tabular-nums">{share(mix[k])}%</p>
+            <p className="flex items-center justify-center gap-1 text-xs text-muted-foreground"><span className={cn('size-2 rounded-full', bg)} />{label}</p>
+          </li>
+        ))}
+      </ul>
+      <div className="grid grid-cols-3 gap-2 border-t pt-3 text-center">
+        {([3, 4, 5] as const).map((p) => (
+          <div key={p}>
+            <p className="text-base font-bold tabular-nums">{byPar[p] != null ? byPar[p]!.toFixed(2) : '–'}</p>
+            <p className="text-xs text-muted-foreground">Par {p} avg</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }

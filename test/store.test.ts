@@ -73,6 +73,9 @@ describe('member-owned golf storage', () => {
     expect(saved.holes[1].shots).toHaveLength(1);
     expect(saved.holes[1].shots[0]).toMatchObject({ pos, end: null });
     expect(saved.holes[1].pendingShot).toBeUndefined();
+    await vi.waitFor(() => expect(db.table(`golf-rounds:${email}`).get(r.id)).toEqual(saved));
+    vi.resetModules(); store = await ready();
+    expect(store.getState().rounds[r.id].holes[1].shots).toHaveLength(1);
     online = true; await store.sync();
     expect(fetchMock.mock.calls.some(([url, init]) => url === `/api/rounds/${r.id}` && init?.method === 'PUT'
       && JSON.parse(init.body as string).holes[1]?.shots.length === 1)).toBe(true);
@@ -176,19 +179,20 @@ describe('member-owned golf storage', () => {
     expect(db.table(`golf-meta:${email}`).get('dirty')).toEqual([]);
   });
 
-  it('reports local save failures and retries without losing the pending change', async () => {
+  it('reports local save failures and retries on the device even without signal', async () => {
     const store = await ready();
+    online = false;
+    fetchMock.mockClear();
     const persist = vi.mocked(set).getMockImplementation()!;
     let blocked = true;
     vi.mocked(set).mockImplementation((...args) => blocked ? Promise.reject(new Error('Quota exceeded')) : persist(...args));
     store.saveBag({ ...store.getState().bag, useTracked: false });
     await vi.waitFor(() => expect(store.getState().saveError).toBe(true));
     blocked = false;
-    await store.sync();
-    // A later retry can persist the original queued write.
-    await store.sync();
-    expect(store.getState()).toMatchObject({ saveError: false, pending: 0, syncStatus: 'synced' });
+    await store.retryLocalSave();
+    expect(store.getState()).toMatchObject({ saveError: false, pending: 1, syncStatus: 'offline' });
     expect(db.table(`golf-meta:${email}`).get('bag')).toMatchObject({ useTracked: false });
+    expect(fetchMock).not.toHaveBeenCalled();
     vi.mocked(set).mockImplementation(persist);
   });
 

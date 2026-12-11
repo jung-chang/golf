@@ -21,7 +21,7 @@ vi.mock('../src/lib/store', async () => {
     useStore: (select: (s: typeof f.state) => unknown) => useSyncExternalStore(cb => { f.listeners.add(cb); return () => f.listeners.delete(cb); }, () => select(f.state)),
     getState: () => f.state,
     saveRound: (r: Round) => { f.state = { ...f.state, rounds: { ...f.state.rounds, [r.id]: r } }; f.listeners.forEach(cb => cb()); },
-    sync: retry, setActive: vi.fn(), deleteRound: vi.fn(),
+    retryLocalSave: retry, setActive: vi.fn(), deleteRound: vi.fn(),
   };
 });
 vi.mock('../src/play/useGeolocation', () => ({ useGeolocation: () => ({ fix: f.fix, error: f.fix ? null : 'denied', settledMs: 3000, inject: vi.fn() }), useWakeLock: vi.fn() }));
@@ -102,10 +102,16 @@ describe('explicit tracking on the course', () => {
     render(<Play roundId={id} />);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' })); expect(retry).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
+    expect(screen.getByRole('status', { name: 'Tracking status' }).textContent).toContain('without a GPS finish');
+    fireEvent.click(screen.getByRole('button', { name: 'Next hole, 2' }));
+    expect(current().current).toBe(1);
     advance(); fireEvent.click(screen.getByRole('button', { name: /Save stroke/ }));
     expect(current().holes[1].shots[0]).toMatchObject({ pos: null, end: null, origin: 'manual' });
     expect(holeScore(current().holes[1])).toBe(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Map shot 1' }));
+    expect(screen.getByText('1 shot recorded · 1 with missing map points')).toBeTruthy();
+    expect(f.map.shotTags).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit shots' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit shot 1, Driver' }));
     const start = hole.tees![current().teeId].pos;
     const end = offset(start, bearing(start, hole.green.center), 180);
     expect(screen.getByRole('button', { name: 'Set Start' }).getAttribute('aria-pressed')).toBe('true');
@@ -115,6 +121,15 @@ describe('explicit tracking on the course', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(current().holes[1].shots).toMatchObject([{ pos: start, end }]);
     expect(holeScore(current().holes[1])).toBe(1);
+    expect(screen.queryByRole('button', { name: 'Edit shots' })).toBeNull();
+  });
+  it('explains when yardages are available but the fix is too imprecise to mark a shot', () => {
+    f.fix = { pos: hole.green.center, acc: 18, t: clock };
+    render(<Play roundId={id} />);
+    expect(f.map.here).toEqual(hole.green.center);
+    expect(screen.getByRole('status', { name: 'Tracking status' }).textContent).toContain('GPS too imprecise for shots');
+    fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
+    expect(current().holes[1].pendingShot?.pos).toBeNull();
   });
   it('draws a missed Marine Park shot from the previous finish without GPS', () => {
     const marine = getCourse('marine-park')!, start = marine.holes[0].tees!.white.pos;

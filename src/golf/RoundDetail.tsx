@@ -1,128 +1,206 @@
-// One round: the scorecard, then every shot hole by hole.
-import { lazy, Suspense, useState } from 'react';
-import { Flag, Trash2 } from 'lucide-react';
-import { Empty, PageHeader } from '@/components/page';
+// One round: how it went, the scorecard, then each hole's shots in order (club and distance).
+// Tracked rounds can be edited hole by hole; 18Birdies imports are read-only.
+import { Children, lazy, Suspense, useMemo, useState } from 'react';
+import { ChevronRight, Flag, Pencil, Trash2, Users } from 'lucide-react';
+import { Empty, Group, PageHeader, Row } from '@/components/page';
 import { Button } from '@/components/ui/button';
-import { shotLocationLabel } from '@/lib/clubs';
+import { shortName, shotLocationLabel, shotYards } from '@/lib/clubs';
+import { fromImported, fromTracked, type HoleResult, type PlayedRound } from '@/lib/history';
 import { go } from '@/lib/nav';
-import { fmtToPar, holeScore, playedHoles, toPar, totalScore } from '@/lib/round';
+import { fmtToPar, holeScore } from '@/lib/round';
 import { deleteRound, getState, saveRound, setActive, useStore } from '@/lib/store';
 import { commitHoleEdit, shotId } from '@/lib/tracking';
 import { cn } from '@/lib/utils';
-import type { Round } from '@/schemas/round';
+import type { Bag, ImportedClubShot, Round } from '@/schemas/round';
 import { getCourse } from '@/lib/courses';
+import { courseLabel } from '@/features/games/RoundRow';
 
 const HoleEditor = lazy(() => import('../play/HoleEditor').then(m => ({ default: m.HoleEditor })));
+const back = () => go('games/past');
 
-/** Score cell: under par in green, bogey in sand, double or worse in tangerine. */
-function scoreClass(score: number, par: number) {
-  if (!score) return '';
+/** Score mark: birdie or better circled in green, bogey boxed in sand, double or worse in tangerine. */
+function scoreClass(score: number, par: number | null) {
+  if (!score || par == null) return '';
   const d = score - par;
   return d < 0 ? 'bg-primary text-primary-foreground rounded-full' : d === 1 ? 'bg-secondary rounded-md' : d > 1 ? 'bg-orange-soft text-orange-strong rounded-md' : '';
 }
 
-function Nine({ r, nums, label }: { r: Round; nums: number[]; label: string }) {
-  const sum = (f: (n: number) => number) => nums.reduce((s, n) => s + f(n), 0);
+type CardHole = HoleResult & { putts?: number };
+
+function Nine({ holes, label }: { holes: CardHole[]; label: string }) {
+  const total = (f: (h: CardHole) => number | null | undefined) => holes.reduce((s, h) => s + (f(h) ?? 0), 0);
   const cell = 'w-7 py-1.5 text-center';
+  const hasPar = holes.some((h) => h.par != null);
+  const hasPutts = holes.some((h) => h.putts);
   return (
     <table className="w-full text-sm tabular-nums">
       <tbody>
         <tr className="text-xs text-muted-foreground">
-          <th className="py-1.5 pr-2 text-left font-medium">Hole</th>{nums.map((n) => <th key={n} className={cn(cell, 'font-medium')}>{n}</th>)}<th className="pl-1 text-right font-semibold">{label}</th>
+          <th className="py-1.5 pr-2 text-left font-medium">Hole</th>{holes.map((h) => <th key={h.hole} className={cn(cell, 'font-medium')}>{h.hole}</th>)}<th className="pl-1 text-right font-semibold">{label}</th>
         </tr>
-        <tr className="text-muted-foreground">
-          <td className="pr-2">Par</td>{nums.map((n) => <td key={n} className={cell}>{r.pars[n]}</td>)}<td className="pl-1 text-right">{sum((n) => r.pars[n] ?? 0)}</td>
-        </tr>
+        {hasPar && <tr className="text-muted-foreground">
+          <td className="pr-2">Par</td>{holes.map((h) => <td key={h.hole} className={cell}>{h.par ?? ''}</td>)}<td className="pl-1 text-right">{total((h) => h.par)}</td>
+        </tr>}
         <tr className="font-semibold">
           <td className="pr-2">Score</td>
-          {nums.map((n) => {
-            const s = holeScore(r.holes[n]);
-            return <td key={n} className={cell}><span className={cn('mx-auto grid size-6 place-content-center', scoreClass(s, r.pars[n] ?? 0))}>{s || ''}</span></td>;
-          })}
-          <td className="pl-1 text-right">{sum((n) => holeScore(r.holes[n])) || ''}</td>
+          {holes.map((h) => <td key={h.hole} className={cell}><span className={cn('mx-auto grid size-6 place-content-center', scoreClass(h.score, h.par))}>{h.score || ''}</span></td>)}
+          <td className="pl-1 text-right">{total((h) => h.score) || ''}</td>
         </tr>
-        <tr className="text-muted-foreground">
-          <td className="pr-2">Putts</td>{nums.map((n) => <td key={n} className={cell}>{r.holes[n]?.putts || ''}</td>)}<td className="pl-1 text-right">{sum((n) => r.holes[n]?.putts ?? 0) || ''}</td>
-        </tr>
+        {hasPutts && <tr className="text-muted-foreground">
+          <td className="pr-2">Putts</td>{holes.map((h) => <td key={h.hole} className={cell}>{h.putts || ''}</td>)}<td className="pl-1 text-right">{total((h) => h.putts) || ''}</td>
+        </tr>}
       </tbody>
     </table>
   );
 }
 
+function Scorecard({ holes }: { holes: CardHole[] }) {
+  if (!holes.length) return null;
+  return (
+    <section className="space-y-3 overflow-x-auto rounded-2xl border bg-card p-3">
+      <Nine holes={holes.slice(0, 9)} label={holes.length > 9 ? 'Out' : 'Tot'} />
+      {holes.length > 9 && <Nine holes={holes.slice(9)} label="In" />}
+    </section>
+  );
+}
+
+function Summary({ r }: { r: PlayedRound }) {
+  const tiles: [string, string][] = [
+    ['Score', r.score ? String(r.score) : '–'],
+    ['To par', r.holes ? fmtToPar(r.toPar) : '–'],
+    ['Putts', r.putts != null ? String(r.putts) : '–'],
+    ['Greens', r.gir != null ? `${r.gir}/${r.puttHoles}` : '–'],
+  ];
+  return (
+    <div className="grid grid-cols-4 gap-2 text-center">
+      {tiles.map(([label, value]) => (
+        <div key={label} className="rounded-2xl border bg-card py-3">
+          <p className="text-xl font-bold tabular-nums">{value}</p>
+          <p className="text-xs text-muted-foreground">{label}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** One hole: number, par and score, then each shot as a step (club · distance), putts and penalties. */
+function HoleCard({ hole, par, score, onEdit, children }: { hole: number; par: number | null; score: number; onEdit?: () => void; children: React.ReactNode }) {
+  const head = (
+    <>
+      <span className="text-left font-semibold whitespace-nowrap">Hole {hole}</span>
+      <span className="flex-1 pl-1 text-left text-sm text-muted-foreground">{par != null && `Par ${par}`}</span>
+      {score > 0 && <span className={cn('grid size-7 place-content-center text-sm font-bold tabular-nums', scoreClass(score, par))}>{score}</span>}
+      {onEdit && <Pencil className="size-4 text-muted-foreground" />}
+    </>
+  );
+  return (
+    <li className="space-y-2 px-4 py-3">
+      {onEdit
+        ? <button type="button" aria-label={`Edit hole ${hole} · map & shots`} onClick={onEdit} className="flex min-h-9 w-full items-center gap-2 rounded-lg">{head}</button>
+        : <div className="flex min-h-9 items-center gap-2">{head}</div>}
+      {Children.toArray(children).length > 0 && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
+    </li>
+  );
+}
+
+const step = 'inline-flex min-h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-medium';
+const Extra = ({ n, one, many, warn }: { n: number; one: string; many: string; warn?: boolean }) =>
+  n > 0 ? <span className={cn(step, warn ? 'bg-orange-soft text-orange-strong' : 'bg-accent text-accent-foreground')}>{n} {n === 1 ? one : many}</span> : null;
+
+function trackedHoles(r: Round, bag: Bag, editable: (n: number) => boolean, edit: (hole: number, shot?: string) => void) {
+  const name = (club: string) => shortName(bag.clubs.find((c) => c.id === club)?.name ?? club);
+  return Object.keys(r.pars).map(Number).sort((a, b) => a - b).filter((n) => holeScore(r.holes[n]) > 0).map((n) => {
+    const h = r.holes[n];
+    const canEdit = editable(n);
+    return (
+      <HoleCard key={n} hole={n} par={r.pars[n] ?? null} score={holeScore(h)} onEdit={canEdit ? () => edit(n) : undefined}>
+        {h.shots.map((s, i) => {
+          const id = shotId(s, i, n);
+          const yards = shotYards(s);
+          const label = <><span className={s.mishit ? 'line-through' : undefined}>{name(s.club)}</span><span className="tabular-nums opacity-75">{yards != null ? `${Math.round(yards)} y` : 'no GPS'}</span></>;
+          const cls = cn(step, yards != null ? 'bg-secondary text-secondary-foreground' : 'bg-orange-soft text-orange-strong');
+          return canEdit
+            ? <button key={id} type="button" className={cn(cls, 'hover:brightness-95')} aria-label={`Edit hole ${n}, shot ${i + 1}, ${bag.clubs.find((c) => c.id === s.club)?.name ?? s.club}, ${shotLocationLabel(s)}`} onClick={() => edit(n, id)}>{label}</button>
+            : <span key={id} className={cls}>{label}</span>;
+        })}
+        <Extra n={h.putts} one="putt" many="putts" />
+        <Extra n={h.penalties} one="penalty" many="penalties" warn />
+      </HoleCard>
+    );
+  });
+}
+
+function importedHoles(r: PlayedRound, shots: ImportedClubShot[], bag: Bag) {
+  const name = (club: string) => shortName(bag.clubs.find((c) => c.id === club)?.name ?? club.toUpperCase());
+  const byHole = new Map<number, ImportedClubShot[]>();
+  for (const s of shots.filter((x) => x.id.startsWith(`18birdies:${r.id}:`)).sort((a, b) => a.time - b.time)) byHole.set(s.hole, [...(byHole.get(s.hole) ?? []), s]);
+  if (!byHole.size) return []; // the scorecard already says it all
+  const holes = r.results.length ? r.results : [...byHole.keys()].sort((a, b) => a - b).map((hole) => ({ hole, par: null, score: 0 }));
+  return holes.map((h) => (
+    <HoleCard key={h.hole} hole={h.hole} par={h.par} score={h.score}>
+      {(byHole.get(h.hole) ?? []).map((s) => (
+        <span key={s.id} className={cn(step, 'bg-secondary text-secondary-foreground')}>{name(s.club)}<span className="tabular-nums opacity-75">{Math.round(s.yards)} y</span></span>
+      ))}
+    </HoleCard>
+  ));
+}
+
 export function RoundDetail({ id }: { id: string }) {
-  const r = useStore((s) => s.rounds[id]);
+  const rounds = useStore((s) => s.rounds);
   const bag = useStore((s) => s.bag);
+  const r = rounds[id];
+  const played = useMemo(() => {
+    if (r) return fromTracked(r);
+    const imported = bag.importedRounds?.find((x) => x.id === id);
+    return imported && fromImported(imported);
+  }, [r, id, bag.importedRounds]);
   const [confirming, setConfirming] = useState(false);
   const [editor, setEditor] = useState<{ hole: number; shot?: string } | null>(null);
-  if (!r) return <><PageHeader back={() => go('golf')} title="Round" /><Empty icon={<Flag />} title="Round not found" /></>;
+  if (!played) return <><PageHeader back={back} title="Round" /><Empty icon={<Flag />} title="Round not found" /></>;
 
-  const nums = Object.keys(r.pars).map(Number).sort((a, b) => a - b);
-  const course = getCourse(r.courseId);
+  const course = r ? getCourse(r.courseId) : undefined;
   const editing = course?.holes.find(h => h.number === editor?.hole);
-  const name = (club: string) => bag.clubs.find((c) => c.id === club)?.name ?? club;
-  const played = playedHoles(r).length;
-  const putts = nums.reduce((s, n) => s + (r.holes[n]?.putts ?? 0), 0);
-  const date = new Date(r.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const date = new Date(played.t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  const card: CardHole[] = r
+    ? Object.keys(r.pars).map(Number).sort((a, b) => a - b).map((n) => ({ hole: n, par: r.pars[n] ?? null, score: holeScore(r.holes[n]), putts: r.holes[n]?.putts }))
+    : played.results;
+  const holes = r
+    ? trackedHoles(r, bag, (n) => !!course?.holes.some((h) => h.number === n), (hole, shot) => setEditor({ hole, shot }))
+    : importedHoles(played, bag.importedShots ?? [], bag);
 
   return (
     <div className="pb-8">
-      <PageHeader back={() => go('golf')} title={r.courseName.replace(/ Golf Course$/, '')} sub={`${date} · ${r.teeName}`} />
+      <PageHeader back={back} title={courseLabel(played.course)} sub={[date, played.tees, played.source === '18Birdies' && 'from 18Birdies'].filter(Boolean).join(' · ')} />
       <div className="space-y-5 px-4 pt-2">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-2xl border bg-card py-3"><p className="text-2xl font-bold tabular-nums">{totalScore(r) || '–'}</p><p className="text-xs text-muted-foreground">Score</p></div>
-          <div className="rounded-2xl border bg-card py-3"><p className="text-2xl font-bold tabular-nums">{played ? fmtToPar(toPar(r)) : '–'}</p><p className="text-xs text-muted-foreground">To par · {played} {played === 1 ? 'hole' : 'holes'}</p></div>
-          <div className="rounded-2xl border bg-card py-3"><p className="text-2xl font-bold tabular-nums">{putts || '–'}</p><p className="text-xs text-muted-foreground">Putts</p></div>
-        </div>
+        <Summary r={played} />
+        <Scorecard holes={card} />
 
-        <section className="space-y-3 overflow-x-auto rounded-2xl border bg-card p-3">
-          <Nine r={r} nums={nums.slice(0, 9)} label="Out" />
-          {nums.length > 9 && <Nine r={r} nums={nums.slice(9)} label="In" />}
-        </section>
+        {r?.gameId && (
+          <Group><Row icon={<Users />} label="Group game" sub="Leaderboard and who played" href={`#games/${r.gameId}`} value={<ChevronRight className="size-4" />} /></Group>
+        )}
 
-        <section className="space-y-2">
-          <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Shots</h2>
-          <div className="divide-y rounded-2xl border bg-card">
-            {nums.filter((n) => holeScore(r.holes[n]) > 0).map((n) => {
-              const h = r.holes[n];
-              const editable = course?.holes.some(hole => hole.number === n);
-              return (
-                <div key={n} className="flex flex-wrap gap-3 px-4 py-2.5 text-sm">
-                  <span className="w-6 shrink-0 self-start pt-3 font-semibold tabular-nums">{n}</span>
-                  <span className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-                    {h.shots.map((s, i) => {
-                      const shot = shotId(s, i, n);
-                      const location = shotLocationLabel(s);
-                      const chip = cn('inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-left text-xs',
-                        s.pos && s.end ? 'bg-secondary text-secondary-foreground' : 'bg-orange-soft text-orange-strong');
-                      const label = <><span className={s.mishit ? 'line-through' : undefined}>{i + 1} · {name(s.club)}</span><span className="opacity-80">· {location}</span></>;
-                      return editable ? <button key={shot} type="button" className={cn(chip, 'min-h-11 hover:brightness-95')}
-                        aria-label={`Edit hole ${n}, shot ${i + 1}, ${name(s.club)}, ${location}`}
-                        onClick={() => setEditor({ hole: n, shot })}>{label}</button>
-                        : <span key={shot} className={chip}>{label}</span>;
-                    })}
-                    {h.putts > 0 && <span className="rounded-full bg-accent px-2 py-0.5 text-xs text-accent-foreground">{h.putts} {h.putts === 1 ? 'putt' : 'putts'}</span>}
-                    {h.penalties > 0 && <span className="rounded-full bg-orange-soft px-2 py-0.5 text-xs text-orange-strong">{h.penalties} pen</span>}
-                  </span>
-                  {editable && <Button variant="ghost" className="min-h-11 w-full justify-start rounded-xl" onClick={() => setEditor({ hole: n })}>Edit hole {n} · map & shots</Button>}
-                </div>
-              );
-            })}
+        {holes.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Hole by hole</h2>
+            <ul className="divide-y rounded-2xl border bg-card">{holes}</ul>
+          </section>
+        )}
+
+        {r && (
+          <div className="flex gap-2">
+            {!r.done && <Button className="h-12 flex-1 rounded-2xl text-base" onClick={() => { setActive(r.id); go('golf/play'); }}><Flag /> Continue round</Button>}
+            <Button
+              variant={confirming ? 'destructive' : 'ghost'}
+              className={cn('h-12 rounded-2xl', !confirming && 'text-flag', r.done && 'flex-1')}
+              onClick={() => { if (!confirming) return setConfirming(true); deleteRound(r.id); back(); }}
+              onBlur={() => setConfirming(false)}
+            >
+              <Trash2 /> {confirming ? 'Tap again to delete' : 'Delete round'}
+            </Button>
           </div>
-        </section>
-
-        <div className="flex gap-2">
-          {!r.done && <Button className="h-12 flex-1 rounded-2xl text-base" onClick={() => { setActive(r.id); go('golf/play'); }}><Flag /> Continue round</Button>}
-          <Button
-            variant={confirming ? 'destructive' : 'ghost'}
-            className={cn('h-12 rounded-2xl', !confirming && 'text-flag', r.done && 'flex-1')}
-            onClick={() => { if (!confirming) return setConfirming(true); deleteRound(r.id); go('golf'); }}
-            onBlur={() => setConfirming(false)}
-          >
-            <Trash2 /> {confirming ? 'Tap again to delete' : 'Delete round'}
-          </Button>
-        </div>
+        )}
       </div>
-      {editing && <Suspense fallback={<p role="status">Loading hole editor…</p>}><HoleEditor key={editing.number} hole={editing}
+      {r && editing && <Suspense fallback={<p role="status">Loading hole editor…</p>}><HoleEditor key={editing.number} hole={editing}
         state={r.holes[editing.number]} bag={bag} teeId={r.teeId} activeHole={r.done ? undefined : r.current} initialShot={editor?.shot} onClose={() => setEditor(null)}
         onSave={(expected, draft) => { const latest = getState().rounds[id]; if (!latest) throw new Error('This round is no longer available.'); saveRound(commitHoleEdit(latest, editing.number, expected, draft)); setEditor(null); }} /></Suspense>}
     </div>

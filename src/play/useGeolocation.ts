@@ -19,32 +19,46 @@ export function useGeolocation() {
   const clear = useCallback(() => { fixes.current = []; settled.current = null; setFix(null); }, []);
   const push = useCallback((pos: LngLat, acc: number, t = Date.now()) => {
     const clock = Date.now(), f = { pos, acc, t };
-    if (!validFix(f, clock, Number.MAX_VALUE)) { clear(); return; }
+    if (!validFix(f, clock, Number.MAX_VALUE)) return;
+    const previous = fixes.current.at(-1);
+    if (previous && t <= previous.t) return;
+    if (!validFix(previous ?? null, clock, Number.MAX_VALUE)) settled.current = null;
     if (!settled.current || distM(settled.current.pos, pos) > Math.max(4, Math.min(acc, 8))) settled.current = { pos, since: clock };
     fixes.current = [...fixes.current.slice(-9), f];
     setFix(bestFix(fixes.current, clock)); setError(null); setNow(clock);
-  }, [clear]);
+  }, []);
   useEffect(() => {
     const timer = setInterval(() => {
       const clock = Date.now(); setNow(clock);
-      setFix(previous => previous && validFix(previous, clock, Number.MAX_VALUE) ? previous : null);
+      // The most accurate sample can expire before a newer, still usable one.
+      setFix(bestFix(fixes.current, clock));
     }, 500);
     return () => clearInterval(timer);
   }, []);
   useEffect(() => {
-    if (!navigator.geolocation) { setError('No GPS on this device'); return; }
-    let id: number;
+    const provider = navigator.geolocation;
+    if (!provider) { setError('No GPS on this device'); return; }
+    let id: number | undefined;
+    let generation = 0;
+    const stop = () => {
+      generation++;
+      if (id !== undefined) provider.clearWatch(id);
+      id = undefined;
+    };
     const watch = () => {
+      stop();
       clear();
-      id = navigator.geolocation.watchPosition(p => push([p.coords.longitude, p.coords.latitude], p.coords.accuracy, p.timestamp),
-        e => { clear(); setError(e.message); }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+      if (document.visibilityState !== 'visible') return;
+      const started = Date.now(), active = generation;
+      const isCurrent = () => active === generation && document.visibilityState === 'visible';
+      id = provider.watchPosition(p => {
+        if (isCurrent() && p.timestamp >= started) push([p.coords.longitude, p.coords.latitude], p.coords.accuracy, p.timestamp);
+      }, e => {
+        if (isCurrent()) { clear(); setError(e.message || 'Location unavailable'); }
+      }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
     };
-    const resume = () => {
-      if (document.visibilityState === 'visible') { navigator.geolocation.clearWatch(id); watch(); }
-      else clear();
-    };
-    watch(); document.addEventListener('visibilitychange', resume);
-    return () => { navigator.geolocation.clearWatch(id); document.removeEventListener('visibilitychange', resume); };
+    watch(); document.addEventListener('visibilitychange', watch);
+    return () => { stop(); document.removeEventListener('visibilitychange', watch); };
   }, [push, clear]);
   return { fix, error, settledMs: fix && settled.current ? Math.max(0, now - settled.current.since) : 0 };
 }

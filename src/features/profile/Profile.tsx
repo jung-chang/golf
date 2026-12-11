@@ -1,6 +1,7 @@
-// You: who you are, your golf (shot tracking lives here), notifications, and the group.
+// You: settings. Who you are, your bag, appearance, weather, notifications, the group, and signing out.
+// Rounds live under Games, numbers under Trends.
 import { useEffect, useState } from 'react';
-import { Backpack, Bell, ChartLine, Flag, LogOut, MapPin, Smartphone, Users } from 'lucide-react';
+import { Backpack, Bell, LogOut, MapPin, Smartphone, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { Group, Initials, PageHeader, Row } from '@/components/page';
 import { Button } from '@/components/ui/button';
@@ -8,7 +9,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, D
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { LoadError, SyncStatus } from '@/components/data-status';
+import { LoadError } from '@/components/data-status';
 import { SIGNED_OUT, api } from '@/lib/api';
 import { handicapIndex, summarize } from '@/lib/stats';
 import { load, useStore } from '@/lib/store';
@@ -34,7 +35,6 @@ export function Profile() {
   const [attempt, setAttempt] = useState(0);
   const theme = useTheme();
   const supported = pushSupported();
-  const rounds = useStore((s) => Object.values(s.rounds).filter((r) => r.done).length);
   const history = useStore((s) => s.rounds);
   const initialSynced = useStore((s) => s.initialSynced);
   const syncStatus = useStore((s) => s.syncStatus);
@@ -126,26 +126,14 @@ export function Profile() {
           </button>
         ) : !error && <Skeleton className="h-[5.5rem] rounded-2xl" />}
 
-        {me && (
-          <div className="grid grid-cols-2 gap-3">
-            <Stat href="#golf/trends" label="Handicap" value={me.handicap != null ? me.handicap.toFixed(1) : '–'} hint={me.handicap == null ? 'after 3 rounds' : undefined} />
-            <Stat href="#golf" label="Rounds tracked" value={String(rounds)} />
-          </div>
-        )}
-
-        <Group title="My golf">
-          <Row icon={<Flag />} label="Start a round" sub="Choose a course and tees" href="#golf/start" />
-          <Row icon={<Flag />} label="Rounds" sub="Scorecards and every shot" href="#golf" />
-          <Row icon={<ChartLine />} label="Trends" sub="Scoring and how far each club goes" href="#golf/trends" />
-          <Row icon={<Backpack />} label="My bag" sub="Your clubs and yardages" href="#golf/bag" />
-          {me && me.handicap != null && (
-            <Row label="Show my handicap to the group">
-              <Switch checked={me.showHandicap} onCheckedChange={(v) => void save({ showHandicap: v })} aria-label="Show my handicap to the group" />
+        <Group title="Golf">
+          <Row icon={<Backpack />} label="My bag" sub="Clubs, yardages, 18Birdies import and backup" href="#golf/bag" />
+          {me && (
+            <Row label="Show my handicap to the group" sub={me.handicap != null ? `Currently ${me.handicap.toFixed(1)}` : 'After 3 tracked 18-hole rounds'}>
+              <Switch checked={me.showHandicap} disabled={me.handicap == null} onCheckedChange={(v) => void save({ showHandicap: v })} aria-label="Show my handicap to the group" />
             </Row>
           )}
         </Group>
-
-        <SyncStatus />
 
         <Group title="Appearance">
           <div className="space-y-2 p-4">
@@ -198,16 +186,6 @@ export function Profile() {
 
       {me && <EditProfile open={editing} onOpenChange={setEditing} me={me} onSave={(p) => save(p, 'Saved')} />}
     </div>
-  );
-}
-
-function Stat({ label, value, hint, href }: { label: string; value: string; hint?: string; href: string }) {
-  return (
-    <a href={href} className="block rounded-2xl border bg-card p-4 active:bg-accent">
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <p className="mt-1 text-2xl font-bold tabular-nums">{value}</p>
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </a>
   );
 }
 

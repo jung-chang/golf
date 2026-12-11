@@ -2,7 +2,7 @@
 
 A private, mobile-first app for a golf group: live NYC public-course tee
 times, propose one to the group, see who's in, and get alerts when new times
-open. Shot tracking (GPS yardages, rounds, progress) lives in You → My golf.
+open. Start tracking a round in Games and review your progress in Trends.
 React + Vite + shadcn/ui, one Cloudflare Worker (static assets
 + a Hono API), D1 (SQLite). See [PLAN.md](PLAN.md) for the why.
 
@@ -36,8 +36,8 @@ Cloudflare, never in git. Free plans cover a group (Workers, D1, Zero Trust up t
    - In the app's **Settings → Cookies**: SameSite **Lax**, **HTTP Only** on,
      and **Binding Cookie** on (ties the sign-in to the device it was made on).
    - A second self-hosted app with action **Bypass** → **Everyone** for
-     `<your-domain>/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png` and
-     `/apple-touch-icon.png`. Browsers fetch these without the sign-in cookie,
+     `<your-domain>/manifest.webmanifest`, `/icon-192.png`, `/icon-512.png`,
+     `/icon-maskable-512.png` and `/apple-touch-icon.png`. Browsers fetch these without the sign-in cookie,
      and installing the app needs them.
 4. **Secrets** (`pnpm wrangler secret put <NAME>`):
    - `TEAM_DOMAIN`: `<team>.cloudflareaccess.com`
@@ -67,7 +67,7 @@ Adding a golfer = adding their email to the Access policy. They open the site,
 
 Alert checks run from the hourly cron at 7am, 12pm and 7pm New York time.
 
-## Shot tracking (You → My golf)
+## Shot tracking
 
 - **Find a time:** choose up to three dates, minimum available spots, time of day,
   and courses. Pick course tiles in four borough panels around Manhattan, or
@@ -86,11 +86,11 @@ Alert checks run from the hourly cron at 7am, 12pm and 7pm New York time.
 - **Booking:** proposing or RSVPing never reserves a tee time. Games show booking
   status separately; TeeItUp handles the reservation and payment.
 
-- **My golf** (`#golf`): your numbers (handicap estimate, average score, putts,
-  greens), then **Rounds** (tap one for its scorecard and every shot), **Trends**
-  (scoring and per-club distance over time) and **Bag**. **Start a round** →
-  pick tees. On round day, "Start my round" in a game does the same and puts your
-  score on that game's leaderboard.
+- **Games → Start a round:** choose a course and tees. On round day, **Start my
+  round** in a group game also puts your score on that game's leaderboard.
+  **Games → Past** shows your round history, with scorecards and recorded shots.
+- **Trends:** see your estimated handicap, scoring, putting and greens, or open
+  **Clubs** for measured distances and shot history.
 - **Play** is full screen: the big number is yards to the pin; front/back are to
   the edges of the green along your line. Drag the flag to today's pin. Tap the
   map to measure to a target (tap ○ to clear). "Plays" adjusts for elevation
@@ -100,7 +100,7 @@ Alert checks run from the hourly cron at 7am, 12pm and 7pm New York time.
   suggested club is highlighted). A shot's distance is set when you mark the next
   one, or putt. On the green, Mark shot becomes Putt. Tap a logged shot to flag a
   mishit (left out of club stats). **Next hole** moves on and syncs.
-- **Bag**: stock yardages vs. tracked (median of your last 10 shots). Suggestions
+- **You → My bag:** stock yardages vs. tracked (median of your last 10 shots). Suggestions
   switch to tracked once a club has 3+ shots.
 
 Data is saved on the phone on every tap and synced to D1 when you have signal.
@@ -111,6 +111,20 @@ never fall back to another member. Requests include the expected member, which
 the Worker compares with the authenticated identity. An account change locks
 the old view and asks for a reload. Handicap publishing waits for a complete
 successful sync. There is no migration from pre-launch local database names.
+
+### Update your 18Birdies history
+
+1. In **You → My bag**, tap **Download from 18Birdies**, or open the
+   [18Birdies account data page](https://18birdies.com/download-account-data/).
+2. Sign in on 18Birdies with the account you use to play and download the JSON
+   account archive. Keep the original file outside the repository.
+3. Back in **My bag**, tap **Import 18Birdies JSON** and choose the downloaded
+   file. Find your scorecards in **Games → Past** and measured shots in **Trends → Clubs**.
+
+Repeat with a fresh export whenever you want to update your history. Imports
+match rounds and shots by ID, so re-importing the same archive updates existing
+entries without duplicating them. The import reads golf history from the file
+and syncs it to your signed-in golf account. Sign-in stays on 18Birdies.
 
 ## Courses (plug and play)
 
@@ -168,7 +182,7 @@ Live GPS yardages are unaffected; add `teePos` overrides when you have them.
 src/
   features/     tee times, games, alerts, profile (the main app)
   components/   shared screen pieces (page.tsx) and shadcn components (ui/)
-  golf/         My golf: rounds, trends (uPlot), bag, scorecard, start a round
+  golf/         Round detail, trends (uPlot), bag, scorecard, start a round
   schemas/      Zod: tee times, group (members, games, alerts), course file, round, bag
   lib/          geo, clubs, round actions, stats, store (IndexedDB + sync), elevation
   play/         on-course screen (full-screen map), GPS hook

@@ -156,6 +156,13 @@ function write(ctx: Context, key: string, run: () => Promise<unknown>, dirty = t
   setState({ saving: true, pending: ctx.dirty.size, syncStatus: navigator.onLine ? 'pending' : 'offline' });
   void flush(ctx).then(() => sync());
 }
+/** Retry writing to this device without waiting for the network or a sign-in check. */
+export async function retryLocalSave() {
+  const ctx = context;
+  if (!ctx || !state.loaded) return;
+  await flush(ctx);
+  if (context === ctx && !state.saveError) void sync();
+}
 function current(): Context {
   if (!context || !state.loaded) throw new Error('Your golf data is still loading.');
   return context;

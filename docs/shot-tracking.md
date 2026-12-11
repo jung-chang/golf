@@ -4,6 +4,14 @@ Choose a club (its configured stock yardage is shown), tap **Track shot**, then
 tap **Save here** at the ball. The saved start survives reloads. Tracking does
 not count a stroke until it is saved. Changing the club while tracking changes
 only that pending shot; beginning another shot never moves a previous finish.
+Save or cancel the pending shot before moving to another hole.
+
+Saving a shot to the phone doesn't require cell service. The browser can use
+the phone's GPS without data service, but it may take longer to get an accurate
+location. If GPS is unavailable or too imprecise, **Save stroke** still counts the
+stroke. Check the recorded shot count below the map and tap **Edit shots** to
+fill in missing points. If writing to the phone fails, **Retry** works offline.
+Cloud sync resumes once the server is reachable.
 
 **Missed shot?** appears on the map when fresh, accurate, settled GPS
 is sufficiently far from the last saved finish, or the selected tee for the
