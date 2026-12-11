@@ -114,6 +114,13 @@ successful sync. There is no migration from pre-launch local database names.
 
 ### Update your 18Birdies history
 
+In **You → My bag**, choose **Sync from 18Birdies**, enter your 18Birdies email
+and password, then tap **Import history**. Your browser sends those credentials
+only to 18Birdies for this request. The app clears the fields at submission
+and saves the imported rounds and measured shots. Each sync requires a new sign-in.
+
+You can also update from a file:
+
 1. In **You → My bag**, tap **Download from 18Birdies**, or open the
    [18Birdies account data page](https://18birdies.com/download-account-data/).
 2. Sign in on 18Birdies with the account you use to play and download the JSON
@@ -123,8 +130,8 @@ successful sync. There is no migration from pre-launch local database names.
 
 Repeat with a fresh export whenever you want to update your history. Imports
 match rounds and shots by ID, so re-importing the same archive updates existing
-entries without duplicating them. The import reads golf history from the file
-and syncs it to your signed-in golf account. Sign-in stays on 18Birdies.
+entries without duplicating them. Both methods sync the same golf history to
+your signed-in golf account.
 
 ## Courses (plug and play)
 

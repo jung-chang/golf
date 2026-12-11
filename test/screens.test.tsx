@@ -51,7 +51,7 @@ beforeEach(() => {
     return {};
   });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('profile and game recovery', () => {
   it('does not erase a saved handicap while the first round sync is incomplete', async () => {
@@ -97,21 +97,80 @@ describe('past rounds', () => {
 });
 
 describe('an imported round', () => {
+  const timestamp = 1720000000000;
+  const birdiesArchive = (score: number) => ({ myData: {
+    activityData: { rounds: [{
+      id: 'b1', clubId: { id: 'c1' }, timestamp, strokes: score, score: score - 4, holeStrokes: [score],
+      shotEntries: [{ timestamp, holeNumber: 1, distanceInYards: 152,
+        stickTypeAndNumber: { type: 'IRON', number: '7' },
+        startPoint: { longitude: -73, latitude: 40 }, endPoint: { longitude: -73, latitude: 40.001 },
+      }],
+    }] },
+    clubData: { playedClubs: [{ clubId: 'c1', name: 'Example Golf Course' }] },
+  } });
+
   it('links to the official download and updates the same scorecard on re-import', async () => {
     render(<BagView />);
     expect(screen.getByRole('link', { name: 'Download from 18Birdies' }).getAttribute('href')).toBe('https://18birdies.com/download-account-data/');
     const importRound = async (score: number) => {
       const file = new File([], 'account.json', { type: 'application/json' });
-      Object.defineProperty(file, 'text', { value: async () => JSON.stringify({ myData: {
-        activityData: { rounds: [{ id: 'b1', clubId: { id: 'c1' }, timestamp: 1720000000000, strokes: score, score: score - 4, holeStrokes: [score] }] },
-        clubData: { playedClubs: [{ clubId: 'c1', name: 'Example Golf Course' }] },
-      } }) });
+      Object.defineProperty(file, 'text', { value: async () => JSON.stringify(birdiesArchive(score)) });
       await act(async () => fireEvent.change(screen.getByLabelText(/Import 18Birdies JSON/), { target: { files: [file] } }));
     };
     await importRound(5);
     await importRound(4);
     expect(saveBagMock).toHaveBeenCalledTimes(2);
     expect(fixture.state.bag.importedRounds).toMatchObject([{ id: 'b1', score: 4, holeScores: { 1: 4 } }]);
+  });
+
+  function enterBirdiesSignIn() {
+    fireEvent.click(screen.getByRole('button', { name: /Sync from 18Birdies/ }));
+    const email = screen.getByLabelText<HTMLInputElement>('18Birdies email');
+    const password = screen.getByLabelText<HTMLInputElement>('18Birdies password');
+    fireEvent.change(email, { target: { value: 'golfer@example.test' } });
+    fireEvent.change(password, { target: { value: '<your-password>' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import history' }));
+    expect(email.value).toBe('');
+    expect(password.value).toBe('');
+  }
+
+  it('downloads rounds and shots directly and imports the same IDs on repeat sync', async () => {
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(Response.json({ token: '<your-token>' }))
+      .mockResolvedValueOnce(Response.json(birdiesArchive(5)))
+      .mockResolvedValueOnce(Response.json({ token: '<your-token>' }))
+      .mockResolvedValueOnce(Response.json(birdiesArchive(4)));
+    vi.stubGlobal('fetch', fetch);
+    render(<BagView />);
+
+    enterBirdiesSignIn();
+    await waitFor(() => expect(saveBagMock).toHaveBeenCalledTimes(1));
+    enterBirdiesSignIn();
+    await waitFor(() => expect(saveBagMock).toHaveBeenCalledTimes(2));
+
+    const [login, archive] = fetch.mock.calls;
+    expect(login[0]).toBe('https://18birdies.com/usercentral/api/user/userLogin');
+    expect(login[1]).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error' });
+    expect(JSON.parse(login[1].body)).toEqual({ account: 'golfer@example.test', password: '<your-password>' });
+    expect(archive[0]).toBe('https://18birdies.com/usercentral/api/user/getMyData');
+    expect(archive[1]).toMatchObject({ headers: { Token: '<your-token>' }, body: '{}' });
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(fixture.state.bag.importedRounds).toMatchObject([{ id: 'b1', course: 'Example Golf Course', score: 4, holeScores: { 1: 4 } }]);
+    expect(fixture.state.bag.importedShots).toMatchObject([{ id: `18birdies:b1:1:${timestamp}:7i`, course: 'Example Golf Course', yards: 152 }]);
+  });
+
+  it('aborts a cancelled import and ignores a late archive', async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn().mockResolvedValueOnce(Response.json({ token: '<your-token>' }))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { finish = resolve; }));
+    vi.stubGlobal('fetch', fetch);
+    render(<BagView />);
+    enterBirdiesSignIn();
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(fetch.mock.calls[1][1].signal.aborted).toBe(true);
+    await act(async () => finish(Response.json(birdiesArchive(5))));
+    expect(saveBagMock).not.toHaveBeenCalled();
   });
 
   it('shows its scorecard and each hole\'s shots', () => {

@@ -1,6 +1,6 @@
 // Your bag: which clubs you carry, how far you think they go (stock), and how far they really go (tracked).
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Download, ExternalLink, FileUp, Plus, Upload } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowDown, ArrowUp, Download, ExternalLink, FileUp, Plus, RefreshCw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Group, PageHeader, Row } from '@/components/page';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, D
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { clubStats, MIN_TRACKED, PUTTER } from '@/lib/clubs';
+import { downloadBirdiesArchive } from '@/lib/birdies-download';
 import { readBirdiesShots } from '@/lib/club-log';
 import { go } from '@/lib/nav';
 import { SyncStatus } from '@/components/data-status';
@@ -24,26 +25,108 @@ export function BagPage() {
   );
 }
 
-/** Adds an 18Birdies export's scorecards and measured shots; importing the same file again updates them. */
+/** Both import methods update the scorecards and measured shots by ID. */
+function applyBirdiesArchive(owner: string | null, archive: unknown) {
+  const current = getState();
+  if (!owner || current.owner !== owner || !current.loaded) throw new Error('Your golf account changed. Reopen My bag to try again.');
+  const { shots, rounds } = readBirdiesShots(archive);
+  const merged = new Map((current.bag.importedShots ?? []).map(s => [s.id, s]));
+  const cards = new Map((current.bag.importedRounds ?? []).map(r => [r.id, r]));
+  const before = merged.size;
+  const cardsBefore = cards.size;
+  for (const shot of shots) merged.set(shot.id, shot);
+  for (const round of rounds) cards.set(round.id, round);
+  if (merged.size > 5000 || cards.size > 1000) throw new Error('This archive exceeds the import limit.');
+  if (!shots.length && !rounds.length) throw new Error('No usable rounds or shots were found in this archive.');
+  saveBag({ ...current.bag, importedShots: [...merged.values()], importedRounds: [...cards.values()] });
+  toast.success(`18Birdies history updated · ${cards.size - cardsBefore} new rounds · ${merged.size - before} new shots`);
+}
+
 async function import18Birdies(file: File) {
   try {
     const owner = getState().owner;
-    const { shots, rounds } = readBirdiesShots(JSON.parse(await file.text()));
-    const current = getState();
-    if (!owner || current.owner !== owner || !current.loaded) return;
-    const merged = new Map((current.bag.importedShots ?? []).map(s => [s.id, s]));
-    const cards = new Map((current.bag.importedRounds ?? []).map(r => [r.id, r]));
-    const before = merged.size;
-    const cardsBefore = cards.size;
-    for (const shot of shots) merged.set(shot.id, shot);
-    for (const round of rounds) cards.set(round.id, round);
-    if (merged.size > 5000 || cards.size > 1000) throw new Error('This archive exceeds the import limit.');
-    if (!shots.length && !rounds.length) throw new Error('No usable rounds or shots were found in this archive.');
-    saveBag({ ...current.bag, importedShots: [...merged.values()], importedRounds: [...cards.values()] });
-    toast.success(`18Birdies history updated · ${cards.size - cardsBefore} new rounds · ${merged.size - before} new shots`);
+    applyBirdiesArchive(owner, JSON.parse(await file.text()));
   } catch (error) {
     toast.error(error instanceof SyntaxError ? 'Choose an 18Birdies JSON export.' : error instanceof Error ? error.message : 'Import failed.');
   }
+}
+
+function BirdiesSync() {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const email = useRef<HTMLInputElement>(null);
+  const password = useRef<HTMLInputElement>(null);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  function setSheet(next: boolean) {
+    if (!next) {
+      request.current?.abort();
+      request.current = null;
+      if (email.current) email.current.value = '';
+      if (password.current) password.current.value = '';
+      setBusy(false);
+      setError('');
+    }
+    setOpen(next);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (request.current || !email.current || !password.current) return;
+    const { owner, loaded } = getState();
+    if (!owner || !loaded) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    setError('');
+    try {
+      const archive = downloadBirdiesArchive(email.current.value.trim(), password.current.value, controller.signal);
+      event.currentTarget.reset();
+      const data = await archive;
+      if (controller.signal.aborted) return;
+      applyBirdiesArchive(owner, data);
+      setSheet(false);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setError(error instanceof Error && !['TypeError', 'SyntaxError', 'TimeoutError', 'AbortError'].includes(error.name)
+          ? error.message : 'Could not reach 18Birdies. Try again or import an account JSON file.');
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return <>
+    <Row icon={<RefreshCw />} label="Sync from 18Birdies" sub="Import your rounds and tracked shots" onClick={() => setSheet(true)} />
+    <Drawer open={open} onOpenChange={setSheet}>
+      <DrawerContent>
+        <form method="post" autoComplete="off" onSubmit={(event) => void submit(event)} aria-busy={busy} className="overflow-y-auto">
+          <DrawerHeader>
+            <DrawerTitle>Sync from 18Birdies</DrawerTitle>
+            <DrawerDescription>Your browser sends your sign-in directly to 18Birdies for this import. Maybe Golf never saves it.</DrawerDescription>
+          </DrawerHeader>
+          <div className="grid gap-3 px-5 pt-2">
+            <label className="grid gap-1 text-sm font-medium">18Birdies email
+              <Input ref={email} type="email" autoComplete="off" autoCapitalize="none" className="h-11" maxLength={254} required disabled={busy} />
+            </label>
+            <label className="grid gap-1 text-sm font-medium">18Birdies password
+              <Input ref={password} type="password" autoComplete="off" className="h-11" required disabled={busy} />
+            </label>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+          </div>
+          <DrawerFooter className="flex-row">
+            <Button type="button" variant="outline" className="min-h-11 flex-1" onClick={() => setSheet(false)}>Cancel</Button>
+            <Button type="submit" className="min-h-11 flex-[2]" disabled={busy}>{busy ? 'Importing…' : 'Import history'}</Button>
+          </DrawerFooter>
+        </form>
+      </DrawerContent>
+    </Drawer>
+  </>;
 }
 
 function FileRow({ icon, label, sub, accept, onFile }: { icon: React.ReactNode; label: string; sub?: string; accept: string; onFile: (f: File) => void }) {
@@ -140,11 +223,12 @@ export function BagView() {
       </Group>
 
       <Group title="18Birdies">
+        <BirdiesSync />
         <div className="space-y-2 px-4 py-3">
           <Button asChild variant="outline" className="min-h-11">
             <a href="https://18birdies.com/download-account-data/" target="_blank" rel="noopener noreferrer">Download from 18Birdies <ExternalLink aria-hidden="true" /></a>
           </Button>
-          <p className="text-sm text-muted-foreground">Sign in on 18Birdies and download your account JSON. Import it here whenever you want to update your history.</p>
+          <p className="text-sm text-muted-foreground">You can also download your account JSON and import it below.</p>
         </div>
         <FileRow icon={<FileUp />} label="Import 18Birdies JSON" sub={`${bag.importedRounds?.length ?? 0} rounds · ${bag.importedShots?.length ?? 0} shots imported`} accept=".json,application/json" onFile={(f) => void import18Birdies(f)} />
       </Group>
