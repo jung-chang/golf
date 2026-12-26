@@ -1,6 +1,6 @@
 import type { Bag, HoleState, Round, Shot } from '../schemas/round';
 import type { Hole } from '../schemas/course';
-import { distYd, M_TO_YD, type LngLat } from './geo';
+import { bearing, distYd, M_TO_YD, offset, pointInPolygon, type LngLat } from './geo';
 import { editHole, emptyHole } from './round';
 import { PUTTER } from './clubs';
 
@@ -46,6 +46,16 @@ export function cancelTrackedShot(r: Round): Round {
   if (!r.holes[r.current]?.pendingShot) return r;
   return operate(r, h => { delete h.pendingShot; });
 }
+/** Undo of cancelTrackedShot. */
+export function restoreTrackedShot(r: Round, shot: Shot, holeNo: number): Round {
+  const h = r.holes[holeNo];
+  return r.done || r.current !== holeNo || h?.pendingShot || h?.completed ? r : operate(r, h => { h.pendingShot = shot; });
+}
+export const addPenalty = (r: Round): Round => operate(r, h => { h.penalties++; h.log.push('pen'); });
+export function removePenalty(r: Round, holeNo: number): Round {
+  if (!r.holes[holeNo]?.penalties) return r;
+  return operate(r, h => { h.penalties--; h.log.splice(h.log.lastIndexOf('pen'), 1); }, holeNo);
+}
 export function saveTrackedShot(r: Round, fix: ShotFix | null, pendingId?: string): Round {
   const pending = r.holes[r.current]?.pendingShot;
   if (!pending || (pendingId && pending.id !== pendingId)) return r;
@@ -58,6 +68,16 @@ export function saveTrackedShot(r: Round, fix: ShotFix | null, pendingId?: strin
     h.log.push('shot');
   });
 }
+export const setPuttCount = (h: HoleState, n: number): HoleState => ({ ...h, putts: n, puttStarts: Array.from({ length: n }, () => null),
+  log: [...h.log.filter(op => op !== 'putt'), ...Array.from({ length: n }, () => 'putt' as const)] });
+export const setPenaltyCount = (h: HoleState, n: number): HoleState => ({ ...h, penalties: n,
+  log: [...h.log.filter(op => op !== 'pen'), ...Array.from({ length: n }, () => 'pen' as const)] });
+/** Put an already-measured shot at the end of a hole being edited, before its putts. */
+export function appendShot(h: HoleState, holeNo: number, shot: Shot): HoleState {
+  const n = insertEditedShot(h, holeNo, h.shots.length, shot.club);
+  n.shots[h.shots.length] = structuredClone(shot);
+  return n;
+}
 export function completeTrackedHole(r: Round, n: number, holeNo = r.current): Round {
   if (!Number.isSafeInteger(n) || n < 0 || n > 999) throw new Error('Enter a whole putt count from 0 to 999.');
   if (r.holes[holeNo]?.pendingShot) throw new Error('Save or cancel the tracked shot first.');
@@ -67,6 +87,21 @@ export function completeTrackedHole(r: Round, n: number, holeNo = r.current): Ro
     h.completed = true; delete h.correction;
     // Never use putting, completion, or the estimated pin to invent an endpoint.
   }, holeNo);
+}
+
+/** Where to view a hole from. Without a mapped tee, the card's yardage back along the hole; never saved as a shot's start. */
+export function viewTee(hole: Hole, teeId = ''): LngLat {
+  const mapped = hole.tees?.[teeId]?.pos, card = hole.yards?.[teeId];
+  if (mapped) return mapped;
+  if (!hole.path?.length) return hole.green.center;
+  if (!card) return hole.path[0];
+  let end = hole.green.center, left = card;
+  for (const p of hole.path.slice(0, -1).reverse()) {
+    const yards = distYd(end, p);
+    if (yards >= left) return offset(end, bearing(end, p), left / M_TO_YD);
+    left -= yards; end = p;
+  }
+  return hole.path[0];
 }
 
 export type Recovery = { start: LngLat | null; source: 'tee' | 'last-finish' | 'unknown'; sourceShotId: string | null; sourceAcc: number | null };
@@ -83,6 +118,9 @@ export function recoveryGap(h: HoleState, hole: Hole, teeId: string, fix: ShotFi
   if (h.pendingShot || h.completed || h.putts || !validFix(fix, now) || !Number.isFinite(settledMs) || settledMs < 2_000) return null;
   const start = recoveryStart(h, hole, teeId);
   if (!start.start || start.sourceAcc == null || start.sourceAcc > 15) return null;
+  // On the green already: walking off it to the next tee isn't another shot.
+  const g = hole.green.polygon;
+  if (h.shots.length && g && pointInPolygon(start.start, g) && !pointInPolygon(fix.pos, g)) return null;
   const yards = distYd(start.start, fix.pos);
   const clubs = bag.clubs.filter(c => c.on && c.id !== PUTTER && c.stock != null && Number.isFinite(c.stock) && c.stock > 0);
   if (!clubs.length || yards <= Math.max(20, 2 * (start.sourceAcc + fix.acc) * M_TO_YD)) return null;

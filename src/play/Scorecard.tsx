@@ -1,16 +1,14 @@
 // The round on one card: par and your score per hole, marked the way a paper card is
 // (circle under par, square over), with Out/In/Total. Tap a hole to go to it.
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import { fmtToPar, holeScore } from '@/lib/round';
+import { finished, fmtToPar, holeScore } from '@/lib/round';
 import { cn } from '@/lib/utils';
 import type { Course } from '@/schemas/course';
 import type { Round } from '@/schemas/round';
 
-// A hole counts once it's finished, or once you've moved on from it.
-const counted = (round: Round, n: number) => {
-  const h = round.holes[n];
-  return h && holeScore(h) > 0 && (h.completed || n !== round.current) ? holeScore(h) : null;
-};
+const counted = (round: Round, n: number) => (finished(round.holes[n]) ? holeScore(round.holes[n]) : null);
+// Moved on without putts: marked so you can go back and finish it, and left out of the total.
+const left = (round: Round, n: number) => n !== round.current && !finished(round.holes[n]) && holeScore(round.holes[n]) > 0;
 
 export function Scorecard({ course, round, open, onOpenChange, onPick, children }: {
   course: Course; round: Round; open: boolean; onOpenChange: (o: boolean) => void; onPick: (hole: number) => void;
@@ -54,10 +52,10 @@ export function Scorecard({ course, round, open, onOpenChange, onPick, children 
                       const score = counted(round, h.number);
                       return (
                         <td key={h.number} className="py-1">
-                          <button type="button" onClick={() => onPick(h.number)} aria-label={`Hole ${h.number}${score != null ? `, ${score}` : ''}`}
-                            className={cn('mx-auto grid size-7 place-content-center font-semibold', mark(score == null ? null : score - h.par),
+                          <button type="button" onClick={() => onPick(h.number)} aria-label={`Hole ${h.number}${score != null ? `, ${score}` : left(round, h.number) ? ', not finished' : ''}`}
+                            className={cn('mx-auto grid size-7 place-content-center font-semibold', mark(score == null ? null : score - h.par), left(round, h.number) && 'bg-orange-soft text-orange-strong',
                               h.number === round.current && 'bg-secondary')}>
-                            {score ?? '·'}
+                            {score ?? (left(round, h.number) ? '?' : '·')}
                           </button>
                         </td>
                       );

@@ -1,0 +1,264 @@
+{
+  "id": "championsgate-international",
+  "name": "ChampionsGate International",
+  "locality": "ChampionsGate, FL",
+  "scorecard": "https://www.golfpass.com/travel-advisor/courses/15135-championsgate-golf-club-international/scorecard-and-layout",
+  "osm": {
+    "bbox": [
+      28.2575,
+      -81.6415,
+      28.2745,
+      -81.6225
+    ],
+    "holes": [
+      "way/362218498",
+      "way/362218485",
+      "way/362218471",
+      "way/362218469",
+      "way/362218507",
+      "way/362218519",
+      "way/405981587",
+      "way/405986429",
+      "way/405981595",
+      "way/405986400",
+      "way/362218484",
+      "way/362218447",
+      "way/362218445",
+      "way/1350493403",
+      "way/405984586",
+      "way/405981654",
+      "way/405984585",
+      "way/405984584"
+    ]
+  },
+  "tees": [
+    {
+      "id": "black",
+      "name": "Black",
+      "color": "#1c1c1c",
+      "rating": 76.3,
+      "slope": 143
+    },
+    {
+      "id": "blue",
+      "name": "Blue",
+      "color": "#2563eb",
+      "rating": 74.1,
+      "slope": 137
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#f5f5f5",
+      "rating": 71.5,
+      "slope": 132
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "color": "#d4a017",
+      "rating": 68.0,
+      "slope": 117
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "par": 4,
+      "hcp": 3,
+      "yards": {
+        "black": 458,
+        "blue": 438,
+        "white": 409,
+        "gold": 362
+      }
+    },
+    {
+      "number": 2,
+      "par": 3,
+      "hcp": 17,
+      "yards": {
+        "black": 216,
+        "blue": 190,
+        "white": 157,
+        "gold": 135
+      }
+    },
+    {
+      "number": 3,
+      "par": 5,
+      "hcp": 13,
+      "yards": {
+        "black": 577,
+        "blue": 547,
+        "white": 484,
+        "gold": 439
+      }
+    },
+    {
+      "number": 4,
+      "par": 4,
+      "hcp": 15,
+      "yards": {
+        "black": 365,
+        "blue": 323,
+        "white": 290,
+        "gold": 258
+      }
+    },
+    {
+      "number": 5,
+      "par": 3,
+      "hcp": 5,
+      "yards": {
+        "black": 219,
+        "blue": 203,
+        "white": 183,
+        "gold": 167
+      }
+    },
+    {
+      "number": 6,
+      "par": 4,
+      "hcp": 1,
+      "yards": {
+        "black": 496,
+        "blue": 461,
+        "white": 436,
+        "gold": 407
+      }
+    },
+    {
+      "number": 7,
+      "par": 4,
+      "hcp": 9,
+      "yards": {
+        "black": 366,
+        "blue": 343,
+        "white": 324,
+        "gold": 296
+      }
+    },
+    {
+      "number": 8,
+      "par": 5,
+      "hcp": 7,
+      "yards": {
+        "black": 530,
+        "blue": 496,
+        "white": 463,
+        "gold": 436
+      }
+    },
+    {
+      "number": 9,
+      "par": 4,
+      "hcp": 11,
+      "yards": {
+        "black": 398,
+        "blue": 363,
+        "white": 329,
+        "gold": 298
+      }
+    },
+    {
+      "number": 10,
+      "par": 4,
+      "hcp": 12,
+      "yards": {
+        "black": 417,
+        "blue": 396,
+        "white": 368,
+        "gold": 319
+      }
+    },
+    {
+      "number": 11,
+      "par": 5,
+      "hcp": 6,
+      "yards": {
+        "black": 588,
+        "blue": 551,
+        "white": 524,
+        "gold": 452
+      }
+    },
+    {
+      "number": 12,
+      "par": 4,
+      "hcp": 16,
+      "yards": {
+        "black": 340,
+        "blue": 308,
+        "white": 274,
+        "gold": 243
+      }
+    },
+    {
+      "number": 13,
+      "par": 4,
+      "hcp": 14,
+      "yards": {
+        "black": 448,
+        "blue": 406,
+        "white": 356,
+        "gold": 312
+      }
+    },
+    {
+      "number": 14,
+      "par": 3,
+      "hcp": 10,
+      "yards": {
+        "black": 237,
+        "blue": 222,
+        "white": 207,
+        "gold": 123
+      }
+    },
+    {
+      "number": 15,
+      "par": 4,
+      "hcp": 4,
+      "yards": {
+        "black": 442,
+        "blue": 416,
+        "white": 394,
+        "gold": 320
+      }
+    },
+    {
+      "number": 16,
+      "par": 4,
+      "hcp": 2,
+      "yards": {
+        "black": 467,
+        "blue": 433,
+        "white": 397,
+        "gold": 369
+      }
+    },
+    {
+      "number": 17,
+      "par": 3,
+      "hcp": 18,
+      "yards": {
+        "black": 142,
+        "blue": 140,
+        "white": 126,
+        "gold": 100
+      }
+    },
+    {
+      "number": 18,
+      "par": 5,
+      "hcp": 8,
+      "yards": {
+        "black": 538,
+        "blue": 494,
+        "white": 469,
+        "gold": 442
+      }
+    }
+  ]
+}

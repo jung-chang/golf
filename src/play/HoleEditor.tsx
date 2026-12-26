@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Crosshair, Trash2 } from 'lucide-react';
+import { ChevronDown, Crosshair, Minus, Plus, Trash2 } from 'lucide-react';
 import type { Bag, HoleState, Shot } from '../schemas/round';
 import type { Hole } from '../schemas/course';
-import { holeScore } from '../lib/round';
-import { deleteEditedShot, draftMapShot, prepareHole, shotId, splitEditedShot, type ShotFix } from '../lib/tracking';
+import { count, holeScore } from '../lib/round';
+import { appendShot, deleteEditedShot, draftMapShot, prepareHole, setPenaltyCount, setPuttCount, shotId, splitEditedShot, viewTee, type ShotFix } from '../lib/tracking';
 import type { LngLat } from '../lib/geo';
 import { shortName, shotLocationLabel, shotYards } from '../lib/clubs';
 import { cn } from '../lib/utils';
@@ -13,10 +13,10 @@ import { MapBoundary } from './MapBoundary';
 
 const firstPoint = (shot?: Shot) => shot?.pos && !shot.end ? 'end' : 'pos';
 
-export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, initialShot, initialDraft, initialSplit = false, onClose, onSave, onFinish, onCancelTracking }: {
+export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, initialShot, initialDraft, initialSplit = false, missed, onClose, onSave, onFinish, onCancelTracking }: {
   hole: Hole; state: HoleState; bag: Bag; teeId: string; activeHole?: number; initialShot?: string;
   here?: ShotFix | null;
-  initialDraft?: HoleState; initialSplit?: boolean; onClose: () => void; onSave: (expected: HoleState, draft: HoleState) => void;
+  initialDraft?: HoleState; initialSplit?: boolean; missed?: { shot: Shot; text: string; split: boolean }; onClose: () => void; onSave: (expected: HoleState, draft: HoleState) => void;
   onFinish?: (expected: HoleState, draft: HoleState) => void; onCancelTracking?: () => void;
 }) {
   const expected = useRef(structuredClone(state));
@@ -47,7 +47,7 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
   const previousFinish = draft.shots[selectedIndex - 1]?.end;
   const startsAtPreviousFinish = previousFinish && selectedShot?.pos?.[0] === previousFinish[0] && selectedShot.pos[1] === previousFinish[1];
   const name = (club: string) => bag.clubs.find(c => c.id === club)?.name ?? club;
-  const base = hole.tees?.[teeId]?.pos ?? hole.path?.[0] ?? hole.green.center;
+  const base = viewTee(hole, teeId);
   const pin = draft.pin ?? hole.green.center;
   const update = (fn: (h: HoleState) => void) => setDraft(h => { const n = structuredClone(h); fn(n); return n; });
   const choose = (id: string | null, shots = draft.shots) => {
@@ -87,6 +87,12 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
       setStops(history => [...history, { draft, selected }]);
       setDraft(n); setSelected(n.shots[index + 1].id!); setError(''); setDeleteConfirm(null); setRecenter(n => n + 1);
     } catch (e) { setError(e instanceof Error ? e.message : 'Unable to split this shot.'); }
+  };
+  const addMissed = () => {
+    if (!missed) return;
+    setDraft(h => appendShot(h, hole.number, missed.shot));
+    if (missed.split) { setSelected(missed.shot.id!); setStops([]); setSplitting(true); }
+    setRecenter(n => n + 1);
   };
   const undoStop = () => {
     const previous = stops.at(-1); if (!previous) return;
@@ -134,7 +140,9 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
           <div className="flex items-center justify-between gap-2"><b className="text-sm">Recover missed shots</b><span className="text-[10px] text-white/55">{draft.shots.length} shots</span>{stops.length > 0 && <button type="button" aria-label="Undo last ball stop" onClick={undoStop} className="min-h-11 text-xs text-[#d9e8cd]">Undo</button>}</div>
           <p className="my-2 text-xs leading-relaxed text-white/65">Tap each earlier ball stop, in order. The final finish is already set.</p>
         </div> : !selectedShot ? <div className="max-h-[48dvh] overflow-y-auto px-2 pt-1">
-          <div className="flex items-center justify-between gap-3"><b className="text-sm">{holeScore(draft)} strokes</b><button type="button" onClick={add} className="min-h-11 px-2 text-xs text-[#d9e8cd]">+ Add shot</button></div>
+          <div className="flex items-center justify-between gap-3"><Stepper label="Strokes" value={holeScore(draft)} unit="stroke" onChange={n => update(h => { h.adj += n - holeScore(h); })} /><button type="button" onClick={add} className="min-h-11 px-2 text-xs text-[#d9e8cd]">+ Add shot</button></div>
+          {draft.adj !== 0 && <p className="pb-1 text-[11px] text-white/65">{draft.adj > 0 ? `Includes ${count(draft.adj, 'untracked stroke')}` : `${count(-draft.adj, 'stroke')} fewer than recorded`}</p>}
+          {missed && !draft.shots.some(s => s.id === missed.shot.id) && <button type="button" onClick={addMissed} className="mb-1 flex min-h-11 w-full items-center justify-between rounded-xl border border-[#f4cc85]/60 px-3 text-xs font-semibold text-[#f4cc85]"><span>{missed.text}</span><span>Add</span></button>}
           {draft.shots.length > 0 && <div className="max-h-[22dvh] overflow-y-auto divide-y divide-white/10">
             {draft.shots.map((s, i) => <div key={s.id} className="flex items-center gap-1">
               <button type="button" aria-label={`Edit shot ${i + 1}, ${name(s.club)}`} onClick={() => choose(s.id!)} className="min-h-11 min-w-0 flex-1 text-left text-xs"><b>{i + 1} · {shortName(name(s.club))}</b><span className={cn('ml-2', s.pos && s.end ? 'text-white/65' : 'text-[#ffcd74]')}>{shotLocationLabel(s)}</span></button>
@@ -143,12 +151,11 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
               <button type="button" aria-label={deleteConfirm === s.id ? `Confirm delete shot ${i + 1}` : `Delete shot ${i + 1}`} onClick={() => { if (deleteConfirm !== s.id) return setDeleteConfirm(s.id!); setDraft(h => deleteEditedShot(h, s.id!)); setDeleteConfirm(null); }} className="grid size-11 shrink-0 place-content-center text-[#efb69e]">{deleteConfirm === s.id ? <span className="text-[10px]">Delete?</span> : <Trash2 className="size-4" />}</button>
             </div>)}
           </div>}
-          <div className="my-2 grid grid-cols-3 gap-3 text-[10px] text-white/60">
-            <label>Putts<input type="number" aria-label="Edit putt count" min="0" max="999" value={draft.putts} onChange={e => { const n = e.target.valueAsNumber; if (Number.isSafeInteger(n) && n >= 0 && n <= 999) update(h => { h.putts = n; h.puttStarts = Array.from({ length: n }, () => null); h.log = [...h.log.filter(op => op !== 'putt'), ...Array.from({ length: n }, () => 'putt' as const)]; }); }} className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-transparent px-3 text-base text-white" /></label>
-            <label>Penalties<input type="number" aria-label="Edit penalties" min="0" max="999" value={draft.penalties} onChange={e => { const n = e.target.valueAsNumber; if (Number.isSafeInteger(n) && n >= 0 && n <= 999) update(h => { h.penalties = n; h.log = [...h.log.filter(op => op !== 'pen'), ...Array.from({ length: n }, () => 'pen' as const)]; }); }} className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-transparent px-3 text-base text-white" /></label>
-            <label>Adjustment<input aria-label="Edit score adjustment" type="number" value={draft.adj} onChange={e => { const n = e.target.valueAsNumber; if (Number.isSafeInteger(n) && holeScore(draft) - draft.adj + n >= 0) update(h => { h.adj = n; }); }} className="mt-1 h-11 w-full rounded-xl border border-white/15 bg-transparent px-3 text-base text-white" /></label>
+          <div className="my-2 grid grid-cols-2 gap-3">
+            <Stepper label="Putts" name="Edit putt count" value={draft.putts} onChange={n => setDraft(h => setPuttCount(h, n))} />
+            <Stepper label="Penalties" name="Edit penalties" value={draft.penalties} onChange={n => setDraft(h => setPenaltyCount(h, n))} />
           </div>
-          {expected.current.adj > 0 && addedShot && <label className="flex min-h-11 items-center gap-2 text-[11px] text-white/65"><input type="checkbox" checked={replaceAdjustment} onChange={e => setReplaceAdjustment(e.target.checked)} />Replace one score adjustment with this shot</label>}
+          {expected.current.adj > 0 && addedShot && <label className="flex min-h-11 items-center gap-2 text-[11px] text-white/65"><input type="checkbox" checked={replaceAdjustment} onChange={e => setReplaceAdjustment(e.target.checked)} />Replace one untracked stroke with this shot</label>}
           {onCancelTracking && <button type="button" onClick={onCancelTracking} className="min-h-11 w-full text-xs text-[#efb69e]">Cancel tracking</button>}
         </div> : <div className="px-1 pb-2">
           <div className="flex items-center justify-between gap-2">
@@ -179,5 +186,22 @@ export function HoleEditor({ hole, state, bag, teeId, activeHole, here = null, i
       </div>
     </div>
     <ClubPicker bag={bag} selected={selectedShot?.club ?? null} open={clubs && !!selectedShot} onClose={() => setClubs(false)} onPick={club => { update(h => { const s = h.shots.find(s => s.id === selected); if (s) s.club = club; }); setClubs(false); }} />
+  </div>;
+}
+
+/** A count with − and + you can hit with a glove on; the number itself can still be typed. */
+function Stepper({ label, name = label, value, unit, onChange }: { label: string; name?: string; value: number; unit?: string; onChange: (n: number) => void }) {
+  const set = (n: number) => { if (Number.isSafeInteger(n) && n >= 0 && n <= 999) onChange(n); };
+  const button = 'grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/10 active:bg-white/20 disabled:opacity-30';
+  const buttons = (middle: React.ReactNode) => <>
+    <button type="button" aria-label={`${label}, one fewer`} disabled={value === 0} onClick={() => set(value - 1)} className={button}><Minus className="size-4" /></button>
+    {middle}
+    <button type="button" aria-label={`${label}, one more`} onClick={() => set(value + 1)} className={button}><Plus className="size-4" /></button>
+  </>;
+  if (unit) return <div role="group" aria-label={label} className="flex items-center gap-2">{buttons(<b className="min-w-16 text-center text-sm tabular-nums">{count(value, unit)}</b>)}</div>;
+  return <div role="group" aria-label={label} className="text-[11px] text-white/65">{label}
+    <div className="mt-1 flex items-center gap-1">{buttons(<input type="number" inputMode="numeric" aria-label={name} min="0" max="999" value={value}
+      onFocus={e => e.target.select()} onChange={e => set(e.target.valueAsNumber)}
+      className="h-11 w-full min-w-0 [appearance:textfield] rounded-xl bg-transparent text-center text-lg font-semibold text-white tabular-nums [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none" />)}</div>
   </div>;
 }

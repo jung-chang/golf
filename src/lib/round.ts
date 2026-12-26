@@ -7,9 +7,19 @@ export const emptyHole = (): HoleState => ({ shots: [], putts: 0, penalties: 0, 
 
 export const holeScore = (h?: HoleState) => (h ? h.shots.length + h.putts + h.penalties + h.adj : 0);
 
-export const playedHoles = (r: Round) => Object.entries(r.holes).filter(([, h]) => holeScore(h) > 0);
+// A tracked hole counts once it's finished: a drive alone isn't a score of 1. Putts, or a score
+// entered without tracking any shots, finish it too; older rounds never recorded finishing.
+export const finished = (h?: HoleState) => !!h && holeScore(h) > 0
+  && (h.trackingVersion !== 2 || !!h.completed || h.putts > 0 || (!h.shots.length && h.adj > 0));
+export const unfinishedHoles = (r: Round) => Object.entries(r.holes)
+  .filter(([, h]) => (holeScore(h) > 0 || h.pendingShot) && !finished(h)).map(([n]) => Number(n)).sort((a, b) => a - b);
+
+export const playedHoles = (r: Round) => Object.entries(r.holes).filter(([, h]) => finished(h));
 export const totalScore = (r: Round) => playedHoles(r).reduce((s, [, h]) => s + holeScore(h), 0);
 export const toPar = (r: Round) => playedHoles(r).reduce((s, [n, h]) => s + holeScore(h) - (r.pars[n] ?? 0), 0);
+const NAMES: Record<number, string> = { [-3]: 'Albatross', [-2]: 'Eagle', [-1]: 'Birdie', 0: 'Par', 1: 'Bogey', 2: 'Double bogey', 3: 'Triple bogey' };
+export const scoreName = (score: number, par: number) => (score === 1 ? 'Hole in one' : NAMES[score - par] ?? fmtToPar(score - par));
+export const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 export const fmtToPar = (n: number) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `${n}`);
 
 export function newRound(course: Course, teeId: string): Round {

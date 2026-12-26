@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { shortName, shotLocationLabel, shotYards } from '@/lib/clubs';
 import { fromImported, fromTracked, type HoleResult, type PlayedRound } from '@/lib/history';
 import { go } from '@/lib/nav';
-import { fmtToPar, holeScore } from '@/lib/round';
+import { emptyHole, finished, fmtToPar, holeScore } from '@/lib/round';
 import { deleteRound, getState, saveRound, setActive, useStore } from '@/lib/store';
 import { commitHoleEdit, shotId } from '@/lib/tracking';
 import { cn } from '@/lib/utils';
@@ -25,10 +25,11 @@ function scoreClass(score: number, par: number | null) {
   return d < 0 ? 'bg-primary text-primary-foreground rounded-full' : d === 1 ? 'bg-secondary rounded-md' : d > 1 ? 'bg-orange-soft text-orange-strong rounded-md' : '';
 }
 
-type CardHole = HoleResult & { putts?: number };
+type CardHole = HoleResult & { putts?: number; open?: boolean }; // open: strokes recorded, never finished
 
-function Nine({ holes, label }: { holes: CardHole[]; label: string }) {
+function Nine({ holes, label, onPick }: { holes: CardHole[]; label: string; onPick?: (hole: number) => void }) {
   const total = (f: (h: CardHole) => number | null | undefined) => holes.reduce((s, h) => s + (f(h) ?? 0), 0);
+  const mark = (h: CardHole) => <span className={cn('mx-auto grid size-6 place-content-center', h.open ? 'rounded-md bg-orange-soft text-orange-strong' : scoreClass(h.score, h.par))}>{h.open ? '?' : h.score || (onPick ? '·' : '')}</span>;
   const cell = 'w-7 py-1.5 text-center';
   const hasPar = holes.some((h) => h.par != null);
   const hasPutts = holes.some((h) => h.putts);
@@ -43,8 +44,9 @@ function Nine({ holes, label }: { holes: CardHole[]; label: string }) {
         </tr>}
         <tr className="font-semibold">
           <td className="pr-2">Score</td>
-          {holes.map((h) => <td key={h.hole} className={cell}><span className={cn('mx-auto grid size-6 place-content-center', scoreClass(h.score, h.par))}>{h.score || ''}</span></td>)}
-          <td className="pl-1 text-right">{total((h) => h.score) || ''}</td>
+          {holes.map((h) => <td key={h.hole} className={onPick ? 'w-7 text-center' : cell}>{onPick
+            ? <button type="button" aria-label={`Hole ${h.hole}, ${h.open ? 'not finished' : h.score || 'no score'}`} onClick={() => onPick(h.hole)} className="grid min-h-11 w-full place-items-center">{mark(h)}</button> : mark(h)}</td>)}
+          <td className="pl-1 text-right">{total((h) => (h.open ? 0 : h.score)) || ''}</td>
         </tr>
         {hasPutts && <tr className="text-muted-foreground">
           <td className="pr-2">Putts</td>{holes.map((h) => <td key={h.hole} className={cell}>{h.putts || ''}</td>)}<td className="pl-1 text-right">{total((h) => h.putts) || ''}</td>
@@ -54,12 +56,12 @@ function Nine({ holes, label }: { holes: CardHole[]; label: string }) {
   );
 }
 
-function Scorecard({ holes }: { holes: CardHole[] }) {
+function Scorecard({ holes, onPick }: { holes: CardHole[]; onPick?: (hole: number) => void }) {
   if (!holes.length) return null;
   return (
     <section className="space-y-3 overflow-x-auto rounded-2xl border bg-card p-3">
-      <Nine holes={holes.slice(0, 9)} label={holes.length > 9 ? 'Out' : 'Tot'} />
-      {holes.length > 9 && <Nine holes={holes.slice(9)} label="In" />}
+      <Nine holes={holes.slice(0, 9)} label={holes.length > 9 ? 'Out' : 'Tot'} onPick={onPick} />
+      {holes.length > 9 && <Nine holes={holes.slice(9)} label="In" onPick={onPick} />}
     </section>
   );
 }
@@ -84,12 +86,12 @@ function Summary({ r }: { r: PlayedRound }) {
 }
 
 /** One hole: number, par and score, then each shot as a step (club · distance), putts and penalties. */
-function HoleCard({ hole, par, score, onEdit, children }: { hole: number; par: number | null; score: number; onEdit?: () => void; children: React.ReactNode }) {
+function HoleCard({ hole, par, score, open, onEdit, children }: { hole: number; par: number | null; score: number; open?: boolean; onEdit?: () => void; children: React.ReactNode }) {
   const head = (
     <>
       <span className="text-left font-semibold whitespace-nowrap">Hole {hole}</span>
       <span className="flex-1 pl-1 text-left text-sm text-muted-foreground">{par != null && `Par ${par}`}</span>
-      {score > 0 && <span className={cn('grid size-7 place-content-center text-sm font-bold tabular-nums', scoreClass(score, par))}>{score}</span>}
+      {open ? <span className="text-xs font-medium text-orange-strong">Not finished</span> : score > 0 && <span className={cn('grid size-7 place-content-center text-sm font-bold tabular-nums', scoreClass(score, par))}>{score}</span>}
       {onEdit && <Pencil className="size-4 text-muted-foreground" />}
     </>
   );
@@ -113,7 +115,7 @@ function trackedHoles(r: Round, bag: Bag, editable: (n: number) => boolean, edit
     const h = r.holes[n];
     const canEdit = editable(n);
     return (
-      <HoleCard key={n} hole={n} par={r.pars[n] ?? null} score={holeScore(h)} onEdit={canEdit ? () => edit(n) : undefined}>
+      <HoleCard key={n} hole={n} par={r.pars[n] ?? null} score={holeScore(h)} open={!finished(h)} onEdit={canEdit ? () => edit(n) : undefined}>
         {h.shots.map((s, i) => {
           const id = shotId(s, i, n);
           const yards = shotYards(s);
@@ -162,7 +164,7 @@ export function RoundDetail({ id }: { id: string }) {
   const editing = course?.holes.find(h => h.number === editor?.hole);
   const date = new Date(played.t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
   const card: CardHole[] = r
-    ? Object.keys(r.pars).map(Number).sort((a, b) => a - b).map((n) => ({ hole: n, par: r.pars[n] ?? null, score: holeScore(r.holes[n]), putts: r.holes[n]?.putts }))
+    ? Object.keys(r.pars).map(Number).sort((a, b) => a - b).map((n) => ({ hole: n, par: r.pars[n] ?? null, score: holeScore(r.holes[n]), putts: r.holes[n]?.putts, open: holeScore(r.holes[n]) > 0 && !finished(r.holes[n]) }))
     : played.results;
   const holes = r
     ? trackedHoles(r, bag, (n) => !!course?.holes.some((h) => h.number === n), (hole, shot) => setEditor({ hole, shot }))
@@ -173,7 +175,7 @@ export function RoundDetail({ id }: { id: string }) {
       <PageHeader back={back} title={courseLabel(played.course)} sub={[date, played.tees, played.source === '18Birdies' && 'from 18Birdies'].filter(Boolean).join(' · ')} />
       <div className="space-y-5 px-4 pt-2">
         <Summary r={played} />
-        <Scorecard holes={card} />
+        <Scorecard holes={card} onPick={r && course ? (hole) => setEditor({ hole }) : undefined} />
 
         {r?.gameId && (
           <Group><Row icon={<Users />} label="Group game" sub="Leaderboard and who played" href={`#games/${r.gameId}`} value={<ChevronRight className="size-4" />} /></Group>
@@ -201,8 +203,8 @@ export function RoundDetail({ id }: { id: string }) {
         )}
       </div>
       {r && editing && <Suspense fallback={<p role="status">Loading hole editor…</p>}><HoleEditor key={editing.number} hole={editing}
-        state={r.holes[editing.number]} bag={bag} teeId={r.teeId} activeHole={r.done ? undefined : r.current} initialShot={editor?.shot} onClose={() => setEditor(null)}
-        onSave={(expected, draft) => { const latest = getState().rounds[id]; if (!latest) throw new Error('This round is no longer available.'); saveRound(commitHoleEdit(latest, editing.number, expected, draft)); setEditor(null); }} /></Suspense>}
+        state={r.holes[editing.number] ?? emptyHole()} bag={bag} teeId={r.teeId} activeHole={r.done ? undefined : r.current} initialShot={editor?.shot} onClose={() => setEditor(null)}
+        onSave={(expected, draft) => { const latest = getState().rounds[id]; if (!latest) throw new Error('This round is no longer available.'); saveRound(commitHoleEdit(latest, editing.number, expected, latest.done ? { ...draft, completed: holeScore(draft) > 0 } : draft)); setEditor(null); }} /></Suspense>}
     </div>
   );
 }

@@ -106,7 +106,7 @@ export function App() {
   if (accountChanged) return <div className="mx-auto max-w-lg space-y-4 p-6"><h1 className="text-xl font-bold">Your account changed</h1><p>Reload to open the current account's data.</p><Button className="min-h-12" onClick={() => location.reload()}>Reload app</Button></div>;
 
   if (page === 'golf' && rest[0] === 'play') {
-    return <><Suspense fallback={<LoadingScreen />}><PlayScreen /></Suspense>{signedOut && <div className="fixed inset-x-0 top-0 z-50 bg-background p-4"><a href="/api/login" className="font-semibold underline">Sign in again to continue</a></div>}<Toaster position="top-center" /></>;
+    return <><Suspense fallback={<LoadingScreen />}><PlayScreen /></Suspense>{signedOut && <div className="fixed inset-x-0 top-0 z-50 bg-background p-4"><a href="/api/login" className="font-semibold underline">Sign in again to continue</a></div>}<Toaster position="top-center" offset={{ top: 76 }} mobileOffset={{ top: 'calc(env(safe-area-inset-top) + 76px)' }} /></>;
   }
 
   let screen;

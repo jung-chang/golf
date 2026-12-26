@@ -3,7 +3,7 @@ import courseJson from '../courses/clearview-park.json';
 import { Course } from '../src/schemas/course';
 import { Round, type HoleState } from '../src/schemas/round';
 import { defaultBag, trackedShots } from '../src/lib/clubs';
-import { M_TO_YD, offset } from '../src/lib/geo';
+import { distYd, M_TO_YD, offset } from '../src/lib/geo';
 import { emptyHole, holeScore, newRound } from '../src/lib/round';
 import * as T from '../src/lib/tracking';
 
@@ -85,6 +85,16 @@ describe('GPS recovery', () => {
     expect(T.recoveryStart(emptyHole(), { ...hole, tees: undefined }, 'white').start).toBeNull();
     const h = { ...emptyHole(), shots: [{ id: 'x', club: 'dr', pos: tee, end: null, acc: 3, t: 1, mishit: false }] };
     expect(T.recoveryStart(h, hole, 'white').start).toBeNull();
+  });
+  it('does not mistake the walk from the green to the next tee for a shot', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(100000);
+    const h = T.saveTrackedShot(T.startTrackedShot(base(), 'dr', fix()), fix(green)).holes[1];
+    expect(T.recoveryGap(h, hole, 'white', fix(offset(green, 90, 100)), defaultBag(), 3000)).toBeNull();
+  });
+  it('views a hole with no mapped tees from the card yardage, without saving it as a start', () => {
+    const bare = { ...hole, tees: undefined, yards: { white: 150 }, path: [offset(green, 0, 300), green] };
+    expect(distYd(T.viewTee(bare, 'white'), green)).toBeCloseTo(150, 0);
+    expect(T.recoveryStart(emptyHole(), bare, 'white').start).toBeNull();
   });
   it('suppresses jitter, stale/weak/future GPS, movement, missing quality, disabled clubs, and pending shots', () => {
     vi.spyOn(Date, 'now').mockReturnValue(100000);

@@ -1,0 +1,265 @@
+{
+  "id": "disney-palm",
+  "name": "Disney's Palm Golf Course",
+  "locality": "Lake Buena Vista, FL",
+  "scorecard": "https://www.golfwdw.com/documents/disneys-palm-golf-course-scorecard.pdf",
+  "osm": {
+    "course": "way/44643367",
+    "holes": [
+      "way/1033648351",
+      "way/1033648352",
+      "way/1033648353",
+      "way/1033648354",
+      "way/1033648355",
+      "way/1033648356",
+      "way/1033648357",
+      "way/1033648358",
+      "way/1033648359",
+      "way/1033648360",
+      "way/1033648361",
+      "way/1033648362",
+      "way/1033648363",
+      "way/1033648364",
+      "way/1033648365",
+      "way/1033648366",
+      "way/1033648367",
+      "way/1033648368"
+    ]
+  },
+  "tees": [
+    {
+      "id": "green",
+      "name": "Green",
+      "color": "#15803d",
+      "rating": 73.3,
+      "slope": 134
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#f5f5f5",
+      "rating": 71.0,
+      "slope": 130
+    },
+    {
+      "id": "yellow",
+      "name": "Yellow",
+      "color": "#eab308",
+      "rating": 69.1,
+      "slope": 125
+    },
+    {
+      "id": "red",
+      "name": "Red",
+      "color": "#d33",
+      "rating": 65.1,
+      "slope": 109
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "par": 5,
+      "hcp": 11,
+      "yards": {
+        "green": 494,
+        "white": 479,
+        "yellow": 455,
+        "red": 406
+      },
+      "teePos": {
+        "green": [
+          -81.590509,
+          28.401078
+        ]
+      }
+    },
+    {
+      "number": 2,
+      "par": 4,
+      "hcp": 3,
+      "yards": {
+        "green": 423,
+        "white": 389,
+        "yellow": 371,
+        "red": 323
+      }
+    },
+    {
+      "number": 3,
+      "par": 3,
+      "hcp": 13,
+      "yards": {
+        "green": 175,
+        "white": 165,
+        "yellow": 144,
+        "red": 105
+      }
+    },
+    {
+      "number": 4,
+      "par": 4,
+      "hcp": 17,
+      "yards": {
+        "green": 402,
+        "white": 329,
+        "yellow": 308,
+        "red": 289
+      }
+    },
+    {
+      "number": 5,
+      "par": 4,
+      "hcp": 7,
+      "yards": {
+        "green": 394,
+        "white": 374,
+        "yellow": 358,
+        "red": 312
+      }
+    },
+    {
+      "number": 6,
+      "par": 4,
+      "hcp": 1,
+      "yards": {
+        "green": 404,
+        "white": 383,
+        "yellow": 361,
+        "red": 299
+      }
+    },
+    {
+      "number": 7,
+      "par": 5,
+      "hcp": 5,
+      "yards": {
+        "green": 514,
+        "white": 494,
+        "yellow": 480,
+        "red": 406
+      }
+    },
+    {
+      "number": 8,
+      "par": 3,
+      "hcp": 9,
+      "yards": {
+        "green": 203,
+        "white": 182,
+        "yellow": 139,
+        "red": 117
+      }
+    },
+    {
+      "number": 9,
+      "par": 4,
+      "hcp": 15,
+      "yards": {
+        "green": 369,
+        "white": 352,
+        "yellow": 338,
+        "red": 324
+      }
+    },
+    {
+      "number": 10,
+      "par": 4,
+      "hcp": 4,
+      "yards": {
+        "green": 448,
+        "white": 422,
+        "yellow": 379,
+        "red": 287
+      }
+    },
+    {
+      "number": 11,
+      "par": 5,
+      "hcp": 10,
+      "yards": {
+        "green": 552,
+        "white": 531,
+        "yellow": 514,
+        "red": 420
+      }
+    },
+    {
+      "number": 12,
+      "par": 3,
+      "hcp": 18,
+      "yards": {
+        "green": 144,
+        "white": 135,
+        "yellow": 123,
+        "red": 104
+      }
+    },
+    {
+      "number": 13,
+      "par": 4,
+      "hcp": 6,
+      "yards": {
+        "green": 334,
+        "white": 322,
+        "yellow": 296,
+        "red": 261
+      }
+    },
+    {
+      "number": 14,
+      "par": 5,
+      "hcp": 8,
+      "yards": {
+        "green": 532,
+        "white": 435,
+        "yellow": 405,
+        "red": 392
+      }
+    },
+    {
+      "number": 15,
+      "par": 4,
+      "hcp": 12,
+      "yards": {
+        "green": 411,
+        "white": 397,
+        "yellow": 387,
+        "red": 335
+      }
+    },
+    {
+      "number": 16,
+      "par": 3,
+      "hcp": 16,
+      "yards": {
+        "green": 188,
+        "white": 169,
+        "yellow": 161,
+        "red": 139
+      }
+    },
+    {
+      "number": 17,
+      "par": 4,
+      "hcp": 14,
+      "yards": {
+        "green": 395,
+        "white": 362,
+        "yellow": 346,
+        "red": 302
+      }
+    },
+    {
+      "number": 18,
+      "par": 4,
+      "hcp": 2,
+      "yards": {
+        "green": 458,
+        "white": 439,
+        "yellow": 423,
+        "red": 379
+      }
+    }
+  ]
+}

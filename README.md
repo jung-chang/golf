@@ -179,6 +179,17 @@ Per-hole overrides in the source file: `"teePos": { "black": [lng, lat] }`,
 `"greenCenter": [lng, lat]`; and `"osm": { "holes": ["way/…"] }` to pick holes when
 two courses overlap.
 
+When OSM lacks a hole, or still shows an old layout, trace it from satellite imagery:
+`"traced": { "path": […], "green": […], "teeBoxes": […] }`. Use `"osmHole": "way/…"`
+for a mapped hole with no number, and `"osm": { "bbox": [south, west, north, east] }`
+when the course has no outline.
+
+**Florida courses:** Mystic Dunes, ChampionsGate National 2–18 and Magnolia 14–17 are
+traced and have no bunkers or water. Magnolia 17 has no tee positions: its new tees
+weren't built when the imagery was taken (April 2024), so its line start is an estimate.
+Some forward tees aren't mapped and use the nearest box behind them. ChampionsGate
+scorecards are from GolfPass, not the club.
+
 **Clearview:** OSM is missing the back tee boxes on holes 3, 6, 9, 11 and 15, so
 "from the tee" yardage there (before you're on the hole) is from a forward tee.
 Live GPS yardages are unaffected; add `teePos` overrides when you have them.

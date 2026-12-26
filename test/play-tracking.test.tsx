@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import type { ComponentProps } from 'react';
 import { defaultBag } from '../src/lib/clubs';
 import { getCourse } from '../src/lib/courses';
-import { emptyHole, holeScore, newRound } from '../src/lib/round';
+import { emptyHole, holeScore, newRound, playedHoles, totalScore } from '../src/lib/round';
 import { bearing, offset } from '../src/lib/geo';
 import { Round } from '../src/schemas/round';
 import type { HoleMap } from '../src/play/HoleMap';
@@ -35,7 +35,8 @@ vi.mock('../src/play/HoleMap', () => ({ HoleMap: (p: ComponentProps<typeof HoleM
     }}>Place ball stop</button>}
   </div>;
 } }));
-vi.mock('sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
+import { toast } from 'sonner';
 import { Play } from '../src/play/Play';
 import { RoundDetail } from '../src/golf/RoundDetail';
 
@@ -121,7 +122,7 @@ describe('explicit tracking on the course', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(current().holes[1].shots).toMatchObject([{ pos: start, end }]);
     expect(holeScore(current().holes[1])).toBe(1);
-    expect(screen.queryByRole('button', { name: 'Edit shots' })).toBeNull();
+    expect(screen.queryByText(/missing map points/)).toBeNull();
   });
   it('explains when yardages are available but the fix is too imprecise to mark a shot', () => {
     f.fix = { pos: hole.green.center, acc: 18, t: clock };
@@ -202,6 +203,53 @@ describe('explicit tracking on the course', () => {
     expect(current().holes[1].shots[1]).toEqual({ ...second, id: 'two' });
     expect(current().holes[1]).toMatchObject({ completed: true, putts: 6 });
     expect(current().current).toBe(2);
+  });
+  it('leaves a hole without putts out of the score, and finishes it later without moving you', () => {
+    const view = render(<Play roundId={id} />);
+    fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
+    advance(); fixAt(hole.green.center); view.rerender(<Play roundId={id} />);
+    fireEvent.click(screen.getByRole('button', { name: /Save here/ }));
+    expect(playedHoles(current())).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Next hole, 2' }));
+    expect(toast).toHaveBeenCalledWith("Hole 1 isn't finished", expect.anything());
+    fireEvent.click(screen.getByRole('button', { name: /Hole 2.*scorecard/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hole 1, not finished' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish hole' }));
+    expect(current()).toMatchObject({ current: 2, holes: { 1: { completed: true, putts: 2 } } });
+    expect(totalScore(current())).toBe(3);
+  });
+  it('adds and undoes a penalty, and cancels and restores a shot, from the main screen', () => {
+    render(<Play roundId={id} />);
+    const undo = () => act(() => (vi.mocked(toast).mock.lastCall![1] as unknown as { action: { onClick: () => void } }).action.onClick());
+    fireEvent.click(screen.getByRole('button', { name: 'Penalty' }));
+    expect(current().holes[1]).toMatchObject({ penalties: 1, log: ['pen'] });
+    undo(); expect(current().holes[1]).toMatchObject({ penalties: 0, log: [] });
+    advance(); fireEvent.click(screen.getByRole('button', { name: /Start shot/ }));
+    const shot = current().holes[1].pendingShot;
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel shot' }));
+    expect(current().holes[1].pendingShot).toBeUndefined();
+    undo(); expect(current().holes[1].pendingShot).toEqual(shot);
+  });
+  it('offers the forgotten chip while entering putts, and keeps it before them', () => {
+    const stop = offset(hole.green.center, 180, 40);
+    const first = { id: 'one', club: 'dr', pos: hole.tees![current().teeId].pos, end: stop, acc: 3, endAcc: 3, t: clock, mishit: false };
+    f.state.rounds[id] = { ...current(), holes: { 1: { ...emptyHole(), trackingVersion: 2, shots: [first], log: ['shot'] } } };
+    fixAt(hole.green.center);
+    render(<Play roundId={id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Putts' }));
+    fireEvent.click(screen.getByRole('button', { name: /Missed shot\?.*Add/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Putts, one fewer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish hole' }));
+    expect(current().holes[1]).toMatchObject({ completed: true, putts: 1, log: ['shot', 'shot', 'putt'], shots: [first, { pos: stop, end: hole.green.center }] });
+  });
+  it('fills in a hole that was never recorded after the round is over', async () => {
+    f.state.rounds[id] = { ...current(), done: true };
+    render(<RoundDetail id={id} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hole 5, no score' }));
+    await screen.findByRole('dialog', { name: 'Edit hole 5' });
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole('button', { name: 'Strokes, one more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(totalScore(current())).toBe(4);
   });
   it('rejects an editor save if the same hole changed during editing', () => {
     f.fix = null;

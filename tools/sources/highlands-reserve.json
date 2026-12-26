@@ -1,0 +1,239 @@
+{
+  "id": "highlands-reserve",
+  "name": "Highlands Reserve Golf Club",
+  "locality": "Davenport, FL",
+  "scorecard": "https://www.highlandsreservegolfclub.com/golf/course",
+  "osm": {
+    "course": "relation/18266499"
+  },
+  "tees": [
+    {
+      "id": "black",
+      "name": "Black",
+      "color": "#1c1c1c",
+      "rating": 71.9,
+      "slope": 123
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "color": "#f5f5f5",
+      "rating": 69.6,
+      "slope": 119
+    },
+    {
+      "id": "gold",
+      "name": "Gold",
+      "color": "#d4a017",
+      "rating": 67.1,
+      "slope": 117
+    },
+    {
+      "id": "jade",
+      "name": "Jade",
+      "color": "#00a86b",
+      "rating": 62.6,
+      "slope": 105
+    }
+  ],
+  "holes": [
+    {
+      "number": 1,
+      "par": 4,
+      "hcp": 3,
+      "yards": {
+        "black": 415,
+        "white": 369,
+        "gold": 341,
+        "jade": 277
+      }
+    },
+    {
+      "number": 2,
+      "par": 4,
+      "hcp": 9,
+      "yards": {
+        "black": 304,
+        "white": 283,
+        "gold": 268,
+        "jade": 243
+      }
+    },
+    {
+      "number": 3,
+      "par": 3,
+      "hcp": 15,
+      "yards": {
+        "black": 181,
+        "white": 170,
+        "gold": 160,
+        "jade": 113
+      }
+    },
+    {
+      "number": 4,
+      "par": 5,
+      "hcp": 13,
+      "yards": {
+        "black": 472,
+        "white": 457,
+        "gold": 428,
+        "jade": 383
+      }
+    },
+    {
+      "number": 5,
+      "par": 4,
+      "hcp": 1,
+      "yards": {
+        "black": 419,
+        "white": 400,
+        "gold": 383,
+        "jade": 304
+      }
+    },
+    {
+      "number": 6,
+      "par": 4,
+      "hcp": 7,
+      "yards": {
+        "black": 416,
+        "white": 374,
+        "gold": 352,
+        "jade": 277
+      }
+    },
+    {
+      "number": 7,
+      "par": 4,
+      "hcp": 5,
+      "yards": {
+        "black": 392,
+        "white": 375,
+        "gold": 349,
+        "jade": 284
+      }
+    },
+    {
+      "number": 8,
+      "par": 3,
+      "hcp": 17,
+      "yards": {
+        "black": 153,
+        "white": 137,
+        "gold": 106,
+        "jade": 86
+      }
+    },
+    {
+      "number": 9,
+      "par": 5,
+      "hcp": 11,
+      "yards": {
+        "black": 505,
+        "white": 478,
+        "gold": 446,
+        "jade": 380
+      }
+    },
+    {
+      "number": 10,
+      "par": 4,
+      "hcp": 8,
+      "yards": {
+        "black": 386,
+        "white": 367,
+        "gold": 300,
+        "jade": 237
+      }
+    },
+    {
+      "number": 11,
+      "par": 4,
+      "hcp": 10,
+      "yards": {
+        "black": 388,
+        "white": 350,
+        "gold": 317,
+        "jade": 256
+      }
+    },
+    {
+      "number": 12,
+      "par": 4,
+      "hcp": 2,
+      "yards": {
+        "black": 360,
+        "white": 306,
+        "gold": 288,
+        "jade": 226
+      }
+    },
+    {
+      "number": 13,
+      "par": 3,
+      "hcp": 18,
+      "yards": {
+        "black": 190,
+        "white": 173,
+        "gold": 153,
+        "jade": 131
+      }
+    },
+    {
+      "number": 14,
+      "par": 4,
+      "hcp": 6,
+      "yards": {
+        "black": 413,
+        "white": 337,
+        "gold": 274,
+        "jade": 206
+      }
+    },
+    {
+      "number": 15,
+      "par": 3,
+      "hcp": 16,
+      "yards": {
+        "black": 218,
+        "white": 181,
+        "gold": 155,
+        "jade": 114
+      }
+    },
+    {
+      "number": 16,
+      "par": 4,
+      "hcp": 4,
+      "yards": {
+        "black": 403,
+        "white": 367,
+        "gold": 341,
+        "jade": 266
+      }
+    },
+    {
+      "number": 17,
+      "par": 5,
+      "hcp": 12,
+      "yards": {
+        "black": 505,
+        "white": 488,
+        "gold": 479,
+        "jade": 408
+      }
+    },
+    {
+      "number": 18,
+      "par": 5,
+      "hcp": 14,
+      "yards": {
+        "black": 513,
+        "white": 497,
+        "gold": 471,
+        "jade": 423
+      }
+    }
+  ]
+}

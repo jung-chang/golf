@@ -2,7 +2,7 @@
 import type { Bag, ImportedClubRound, Round } from '@/schemas/round';
 import { normalizeClubLogCourse } from './club-log';
 import { courseEntries } from './courses';
-import { holeScore } from './round';
+import { finished, holeScore } from './round';
 import { summarize } from './stats';
 
 export type HoleResult = { hole: number; par: number | null; score: number };
@@ -38,8 +38,7 @@ export function fromTracked(r: Round): PlayedRound {
     putts: s.girHoles ? s.putts : null, gir: s.girHoles ? s.gir : null, puttHoles: s.girHoles,
     differential: s.differential, gameId: r.gameId, done: r.done,
     results: Object.keys(r.pars).map(Number).sort((a, b) => a - b)
-      .map((n) => ({ hole: n, par: r.pars[n] ?? null, score: holeScore(r.holes[n]) }))
-      .filter((h) => h.score > 0),
+      .filter((n) => finished(r.holes[n])).map((n) => ({ hole: n, par: r.pars[n] ?? null, score: holeScore(r.holes[n]) })),
   };
 }
 
@@ -56,7 +55,7 @@ export function fromImported(r: ImportedClubRound): PlayedRound {
 export function playedRounds(rounds: Record<string, Round>, imported: Bag['importedRounds']): PlayedRound[] {
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
   const key = (r: PlayedRound) => `${day.format(r.t)}|${normalizeClubLogCourse(r.course)}|${r.holes}|${r.score}`;
-  const tracked = Object.values(rounds).map(fromTracked).filter((r) => r.holes > 0 || !r.done);
+  const tracked = Object.values(rounds).filter((r) => !r.done || Object.values(r.holes).some((h) => holeScore(h) > 0)).map(fromTracked);
   const seen = new Set(tracked.map(key));
   const extra = (imported ?? []).map(fromImported).filter((r) => !seen.has(key(r)));
   return [...tracked, ...extra].sort((a, b) => b.t - a.t);

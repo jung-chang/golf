@@ -12,7 +12,7 @@ import { distYd, frontBack, midpoint, M_TO_YD, type LngLat } from '../lib/geo';
 import * as R from '../lib/round';
 import * as T from '../lib/tracking';
 import { getState, retryLocalSave, saveRound, setActive, useStore } from '../lib/store';
-import type { HoleState, Round } from '../schemas/round';
+import type { HoleState, Round, Shot } from '../schemas/round';
 import { HoleMap } from './HoleMap';
 import { MapBoundary } from './MapBoundary';
 import { HoleEditor } from './HoleEditor';
@@ -21,7 +21,7 @@ import { Scorecard } from './Scorecard';
 import { useGeolocation, useWakeLock } from './useGeolocation';
 
 const DARK = 'bg-[rgb(12_14_13/0.88)] backdrop-blur text-white shadow-lg';
-type Edit = { no: number; shot?: string; draft?: HoleState; split?: boolean; putts?: boolean };
+type Edit = { no: number; shot?: string; draft?: HoleState; split?: boolean; putts?: boolean; missed?: { shot: Shot; text: string; split: boolean } };
 
 export function Play({ roundId }: { roundId: string }) {
   const round = useStore(s => s.rounds[roundId]);
@@ -42,7 +42,7 @@ export function Play({ roundId }: { roundId: string }) {
   const fix = geo.fix;
   const live = !!(hole && T.validFix(fix, Date.now(), 25) && distYd(fix.pos, hole.green.center) < 650);
   const recording = live && T.validFix(fix) ? fix : null;
-  const tee = hole?.tees?.[round?.teeId]?.pos ?? hole?.path?.[0] ?? hole?.green.center ?? [0, 0];
+  const tee: LngLat = hole ? T.viewTee(hole, round?.teeId) : [0, 0];
   const from: LngLat = live && fix ? fix.pos : tee;
   const pin = hs.pin ?? hole?.green.center ?? [0, 0];
   const dPin = distYd(from, pin);
@@ -53,6 +53,8 @@ export function Play({ roundId }: { roundId: string }) {
   const fb = hole?.green.polygon && live && dPin > 15 ? frontBack(from, pin, hole.green.polygon) : null;
   const nums = course?.holes.map(h => h.number) ?? [];
   const index = nums.indexOf(round?.current), previous = nums[(index - 1 + nums.length) % nums.length], next = nums[(index + 1) % nums.length];
+  // The last hole, or the last one left after starting on the back nine.
+  const lastHole = (r = round) => index === nums.length - 1 || nums.every(n => n === round.current || R.finished(r.holes[n]));
 
   useEffect(() => { setPicked(null); setTarget(null); setClubs(false); setView('hole'); }, [round?.current]);
   useEffect(() => {
@@ -92,6 +94,32 @@ export function Play({ roundId }: { roundId: string }) {
     if (no === r.current) return;
     if (r.holes[r.current]?.pendingShot) throw new Error('Save or cancel the tracked shot before changing holes.');
     save({ ...r, current: no, updatedAt: new Date().toISOString() });
+    if (no === next && R.unfinishedHoles(r).includes(r.current)) toast(`Hole ${r.current} isn't finished`, { id: 'unfinished', action: { label: 'Add putts', onClick: () => enterPutts(r.current) } });
+  });
+  const gapText = (g: T.RecoveryGap) => g.mayBeMultiple ? `Missing shots? · ${g.yards} yd` : `Missed shot? ${shortName(clubName(g.club))} · ${g.yards} yd`;
+  const missedShot = (): Edit['missed'] => {
+    if (!gap?.start) return undefined;
+    const shot = T.addRecoveredShot(latest(), gap, hole).holes[hole.number]?.shots.at(-1);
+    return shot && { shot, split: gap.mayBeMultiple, text: gapText(gap) };
+  };
+  const enterPutts = (no: number) => {
+    toast.dismiss('unfinished');
+    // Two is the usual count, and it's right there to change.
+    const draft = T.prepareHole(latest().holes[no] ?? R.emptyHole(), no);
+    setClubs(false); setEditor({ no, putts: true, draft: T.setPuttCount(draft, draft.putts || 2), missed: no === hole.number ? missedShot() : undefined });
+  };
+  const finishHole = (no: number) => {
+    if (latest().holes[no]?.pendingShot) moveTo(no); else enterPutts(no);
+  };
+  const addPenalty = () => run(() => {
+    if (!allowTap()) return;
+    save(T.addPenalty(latest()));
+    toast('Penalty added', { action: { label: 'Undo', onClick: () => run(() => save(T.removePenalty(latest(), hole.number))) } });
+  });
+  const cancelShot = () => run(() => {
+    if (!pending) return;
+    save(T.cancelTrackedShot(latest()));
+    toast('Shot cancelled', { action: { label: 'Undo', onClick: () => run(() => save(T.restoreTrackedShot(latest(), pending, hole.number))) } });
   });
   const finishRound = () => run(() => {
     const r = latest(), open = Object.entries(r.holes).find(([, h]) => h.pendingShot);
@@ -102,14 +130,15 @@ export function Play({ roundId }: { roundId: string }) {
   if (editor) {
     const edit = course.holes.find(h => h.number === editor.no)!;
     return <HoleEditor key={`${editor.no}-${editor.shot ?? 'whole'}`} hole={edit} state={round.holes[editor.no] ?? R.emptyHole()}
-      bag={bag} teeId={round.teeId} activeHole={round.current} here={editor.no === round.current ? recording : null} initialShot={editor.shot} initialDraft={editor.draft} initialSplit={editor.split}
+      bag={bag} teeId={round.teeId} activeHole={round.current} here={editor.no === round.current ? recording : null} initialShot={editor.shot} initialDraft={editor.draft} initialSplit={editor.split} missed={editor.missed}
       onClose={() => setEditor(null)} onSave={(expected, draft) => { save(T.commitHoleEdit(latest(), edit.number, expected, draft)); lastTap.current = Date.now(); setEditor(null); }}
-      onFinish={editor.putts && !round.holes[edit.number]?.completed && editor.no === round.current ? (expected, draft) => {
+      onFinish={editor.putts && !round.holes[edit.number]?.completed ? (expected, draft) => {
         const r = T.commitHoleEdit(latest(), edit.number, expected, draft);
         let updated = T.completeTrackedHole(r, draft.putts, edit.number);
-        if (index < nums.length - 1) updated = { ...updated, current: next };
+        const here = edit.number === r.current, last = here && lastHole(updated);
+        if (here && !last) updated = { ...updated, current: next };
         save(updated); lastTap.current = Date.now(); setEditor(null); setView('hole');
-        if (index === nums.length - 1) setFinishing(true);
+        if (last) setFinishing(true);
       } : undefined}
       onCancelTracking={round.holes[edit.number]?.pendingShot && edit.number === round.current ? () => { save(T.cancelTrackedShot(latest())); setEditor(null); } : undefined} />;
   }
@@ -120,8 +149,7 @@ export function Play({ roundId }: { roundId: string }) {
   const lines: [LngLat, LngLat][] = mapFeatures.map(s => [s.start, s.end]);
   const shotTags: { pos: LngLat; text: string; shotId: string; actionLabel?: string }[] = hs.shots.flatMap((s, i) => s.pos || s.end ? [{ pos: s.pos && s.end ? midpoint(s.pos, s.end) : (s.pos ?? s.end)!,
     text: `Shot ${i + 1} · ${shortName(clubName(s.club))}${shotYards(s) != null ? ` ${Math.round(shotYards(s)!)}y` : ''}`, shotId: T.shotId(s, i, hole.number) }] : []);
-  if (gap?.start) shotTags.push({ pos: midpoint(gap.start, gap.finish.pos), shotId: 'suggestion',
-    text: gap.mayBeMultiple ? `Missing shots? · ${gap.yards} yd` : `Missed shot? ${shortName(clubName(gap.club))} · ${gap.yards} yd`,
+  if (gap?.start) shotTags.push({ pos: midpoint(gap.start, gap.finish.pos), shotId: 'suggestion', text: gapText(gap),
     actionLabel: gap.mayBeMultiple ? `Review missing shots, ${gap.yards} yards` : `Edit missed ${clubName(gap.club)} shot, ${gap.yards} yards` });
   const focusPoints = gap?.start ? [gap.start, gap.finish.pos, ...(hole.green.polygon ?? [pin]), pin] : undefined;
   const drawShot = () => {
@@ -135,7 +163,10 @@ export function Play({ roundId }: { roundId: string }) {
   const location = recording ? null : geo.error ? 'Location unavailable' :
     live ? 'GPS too imprecise for shots' : T.validFix(fix, Date.now(), 25) ? 'GPS is away from this hole' : 'Waiting for accurate GPS';
   const incomplete = hs.shots.filter(s => !s.pos || !s.end).length;
-  const shotCount = `${hs.shots.length} shot${hs.shots.length === 1 ? '' : 's'} recorded`;
+  const extras = [hs.putts > 0 && R.count(hs.putts, 'putt'), hs.penalties > 0 && R.count(hs.penalties, 'penalty', 'penalties')];
+  const shotCount = [hs.completed && R.holeScore(hs) > 0 && R.scoreName(R.holeScore(hs), hole.par),
+    hs.completed ? R.count(hs.shots.length, 'shot') : hs.shots.length > 0 && `${R.count(hs.shots.length, 'shot')} recorded`, ...extras].filter(Boolean).join(' · ');
+  const open = R.unfinishedHoles(round);
   return <div className="play relative h-dvh overflow-hidden bg-[#1f3324] text-white">
     <div className="absolute inset-0"><MapBoundary><HoleMap hole={hole} from={hs.completed ? hs.shots.find(s => s.pos)?.pos ?? tee : from}
       here={live ? fix!.pos : null} hereAcc={fix?.acc} pin={pin} target={hs.completed ? null : target}
@@ -160,22 +191,27 @@ export function Play({ roundId }: { roundId: string }) {
     <div ref={bar} className="absolute inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] mx-auto max-w-lg">
       <div className={cn('overflow-hidden rounded-[20px] p-2', DARK)}>
       {saved && <p role="status" aria-label="Saving" className={cn('mb-1 flex min-h-7 items-center justify-center gap-2 text-xs', saveError ? 'text-[#ffc5ad]' : 'text-white/75')}>{!saving && <CloudOff className="size-3" />}{saved}{saveError && <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => void retryLocalSave()}>Retry</button>}</p>}
-      {!hs.completed && (location || pending) && <p role="status" aria-label="Tracking status" className="mb-1 text-center text-xs text-white/80">
-        {location && `${location} · `}{pending
-          ? location ? 'Save stroke counts the shot without a GPS finish' : pending.pos ? 'Shot in progress · Save here at the ball' : 'Start location missing · Save here at the ball'
-          : 'You can still track and save a stroke'}
-      </p>}
-      {hs.shots.length > 0 && <div className="flex flex-wrap items-center justify-center gap-x-2 text-xs text-white/80">
-        <span role="status">{shotCount}{incomplete ? ` · ${incomplete} with missing map points` : ''}</span>
-        {incomplete > 0 && <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => setEditor({ no: hole.number })}>Edit shots</button>}
+      {!hs.completed && (location || pending) && <div className="flex items-center justify-center gap-x-2 text-xs text-white/80">
+        <p role="status" aria-label="Tracking status" className="py-1 text-center">
+          {location && `${location} · `}{pending
+            ? location ? 'saves without a GPS finish' : pending.pos ? 'Shot in progress' : 'Start location missing'
+            : 'shots still count'}
+        </p>
+        {pending && <button type="button" className="min-h-11 shrink-0 px-2 font-semibold text-[#efb69e]" onClick={cancelShot}>Cancel shot</button>}
       </div>}
-      {!hs.completed && !pending && <div className="flex justify-center text-xs text-[#d9e8cd]">
-        <button type="button" disabled={!club} className="min-h-11 underline" onClick={drawShot}>Add missed shot</button>
+      {shotCount && <div className="flex flex-wrap items-center justify-center gap-x-2 text-xs text-white/80">
+        <span role="status">{shotCount}{incomplete ? ` · ${incomplete} with missing map points` : ''}</span>
+        {!hs.completed && hs.shots.length > 0 && <button type="button" className="min-h-11 px-2 font-semibold underline" onClick={() => setEditor({ no: hole.number })}>Edit shots</button>}
+      </div>}
+      {!hs.completed && !pending && <div className="flex justify-around text-xs font-medium text-[#d9e8cd]">
+        <button type="button" disabled={!club} className="min-h-11 px-2" onClick={drawShot}>Add missed shot</button>
+        <button type="button" className="min-h-11 px-3" onClick={addPenalty}>Penalty</button>
+        <button type="button" className="min-h-11 px-3" onClick={() => run(() => enterPutts(hole.number))}>Putts</button>
       </div>}
       <div data-tracking-bar className="flex items-center gap-2">
         {hs.completed ? <>
-          <button type="button" className="min-h-12 flex-1 rounded-xl px-3 text-sm" onClick={() => setEditor({ no: hole.number })}>Edit hole · {R.holeScore(hs)} strokes</button>
-          <button type="button" className="min-h-12 flex-1 rounded-xl bg-[#d9e8cd] px-3 text-sm font-semibold text-[#213d2b]" onClick={() => index === nums.length - 1 ? setFinishing(true) : moveTo(next)}>{index === nums.length - 1 ? 'Finish round' : `Hole ${next} ›`}</button>
+          <button type="button" className="min-h-12 flex-1 rounded-xl px-3 text-sm" onClick={() => setEditor({ no: hole.number })}>Edit hole · {R.count(R.holeScore(hs), 'stroke')}</button>
+          <button type="button" className="min-h-12 flex-1 rounded-xl bg-[#d9e8cd] px-3 text-sm font-semibold text-[#213d2b]" onClick={() => lastHole() ? setFinishing(true) : moveTo(next)}>{lastHole() ? 'Finish round' : `Hole ${next} ›`}</button>
         </> : <>
           <button type="button" aria-label={`Choose club, currently ${club ? clubName(club) : 'none'}`} aria-expanded={clubs} className="flex min-h-12 min-w-0 shrink-0 items-center gap-1.5 rounded-xl bg-white/5 px-3 text-sm font-medium" onClick={() => setClubs(true)}>
             <span className="max-w-20 truncate">{club ? shortName(clubName(club)) : 'Club'}</span><ChevronDown className="size-3.5 text-white/50" />
@@ -194,12 +230,12 @@ export function Play({ roundId }: { roundId: string }) {
     <ClubPicker bag={bag} selected={club} open={clubs} includePutter onClose={() => setClubs(false)} onPick={id => run(() => {
       if (id === PUTTER) {
         if (latest().holes[hole.number]?.pendingShot) { toast.error('Save the tracked shot before entering putts.'); return; }
-        setClubs(false); setEditor({ no: hole.number, putts: true }); return;
+        enterPutts(hole.number); return;
       }
       setPicked(id); setClubs(false); if (pending) save(T.changeTrackedClub(latest(), id));
     })} />
-    <Drawer open={finishing} onOpenChange={setFinishing}><DrawerContent><DrawerHeader><DrawerTitle>Finish the round?</DrawerTitle><DrawerDescription>{R.totalScore(round)} ({R.fmtToPar(R.toPar(round))}) over {R.playedHoles(round).length} holes at {round.courseName}.</DrawerDescription></DrawerHeader><DrawerFooter><Button onClick={finishRound} className="min-h-12 rounded-full">Finish round</Button><Button variant="ghost" onClick={() => setFinishing(false)}>Keep playing</Button></DrawerFooter></DrawerContent></Drawer>
-    <Scorecard course={course} round={round} open={card} onOpenChange={setCard} onPick={no => { setCard(false); const h = round.holes[no]; if (h && (R.holeScore(h) || h.pendingShot)) setEditor({ no }); else moveTo(no); }}>
+    <Drawer open={finishing} onOpenChange={setFinishing}><DrawerContent><DrawerHeader><DrawerTitle>Finish the round?</DrawerTitle><DrawerDescription>{R.totalScore(round)} ({R.fmtToPar(R.toPar(round))}) over {R.count(R.playedHoles(round).length, 'hole')} at {round.courseName}.{open.length > 0 && ` ${open.length === 1 ? 'Hole' : 'Holes'} ${open.join(', ')} ${open.length === 1 ? "isn't" : "aren't"} finished and won't count.`}</DrawerDescription></DrawerHeader><DrawerFooter>{open.length > 0 && <Button variant="outline" className="min-h-12 rounded-full" onClick={() => { setFinishing(false); finishHole(open[0]); }}>Finish hole {open[0]}</Button>}<Button onClick={finishRound} className="min-h-12 rounded-full">Finish round</Button><Button variant="ghost" onClick={() => setFinishing(false)}>Keep playing</Button></DrawerFooter></DrawerContent></Drawer>
+    <Scorecard course={course} round={round} open={card} onOpenChange={setCard} onPick={no => { setCard(false); const h = round.holes[no]; if (no !== round.current && R.unfinishedHoles(round).includes(no) && !h?.pendingShot) enterPutts(no); else if (h && (R.holeScore(h) || h.pendingShot)) setEditor({ no }); else moveTo(no); }}>
       <div className="grid gap-2 border-t px-5 py-4"><Button variant="outline" className="min-h-11" onClick={() => { setCard(false); setEditor({ no: hole.number }); }}>Edit hole {hole.number}</Button>
         <div className="flex gap-2"><Button variant="ghost" className="min-h-11 flex-1" onClick={() => { setCard(false); setFinishing(true); }}>End round</Button><Button variant="ghost" className="min-h-11 flex-1" onClick={() => go(round.gameId ? `games/${round.gameId}` : 'games')}>Leave map</Button></div></div>
     </Scorecard>
